@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+<defs>
+  <linearGradient id="foil" x2=".91" y2=".55">
+    <stop stop-color="#a25d22"/><stop offset=".16" stop-color="#ffe7a1"/><stop offset=".32" stop-color="#ffc65c"/>
+    <stop offset=".53" stop-color="#ffefb9"/><stop offset=".71" stop-color="#de9731"/><stop offset=".91" stop-color="#f9c965"/><stop offset="1" stop-color="#a76426"/>
+  </linearGradient>
+  <linearGradient id="edge" x2=".83" y2=".82">
+    <stop stop-color="#fff5c2"/><stop offset=".28" stop-color="#b07024"/><stop offset=".52" stop-color="#f8cd72"/>
+    <stop offset=".81" stop-color="#a4630e"/><stop offset="1" stop-color="#ffde8c"/>
+  </linearGradient>
+  <linearGradient id="onyx" x2=".98" y2=".72">
+    <stop stop-color="#121d1d"/><stop offset=".28" stop-color="#2e4340"/><stop offset=".48" stop-color="#122321"/>
+    <stop offset=".87" stop-color="#081413"/><stop offset="1" stop-color="#26342a"/>
+  </linearGradient>
+  <linearGradient id="green" x2=".92" y2=".72">
+    <stop stop-color="#1c735f"/><stop offset=".68" stop-color="#014536"/><stop offset="1" stop-color="#082d27"/>
+  </linearGradient>
+  <linearGradient id="beam" x2=".95" y2=".32">
+    <stop stop-color="white" stop-opacity="0"/><stop offset=".49" stop-color="#fffbdc" stop-opacity=".19"/>
+    <stop offset=".51" stop-color="#fbffcb" stop-opacity=".025"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="shadow" x="-45%" y="-55%" width="200%" height="230%">
+    <feDropShadow dx="2" dy="16" stdDeviation="14" flood-color="#00120d" flood-opacity=".55"/>
+  </filter>
+  <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".78" numOctaves="3" stitchTiles="stitch"/></filter>
+  <path id="star" d="M0-16Q1-2 12 0Q1 2 0 16Q-1 2-12 0Q-1-2 0-16" fill="#fff5c7"/>
+  <path id="badge" fill-rule="evenodd" d="M0 7H26L51 59L69 22H91L60 80H39ZM39 7H59L49 28ZM64 14L71 0H98L91 14Z"/>
+  <clipPath id="front"><rect width="345" height="200" rx="19"/></clipPath>
+  <pattern id="rib" width="4" height="4" patternUnits="userSpaceOnUse"><path stroke="#7b460e" stroke-opacity=".5" d="M0 0V4"/></pattern>
+  <g id="coin">
+    <g transform="scale(1 .83)">
+      <path d="M-48 0a48 48 0 1 1 96 0v12a48 48 0 1 1-96 0Z" fill="url(#edge)"/>
+      <path d="M-48 0a48 48 0 0 0 96 0v12a48 48 0 1 1-96 0Z" fill="url(#rib)"/>
+      <circle r="48" fill="url(#foil)" stroke="#fbe89e" stroke-width="1.5"/>
+      <circle r="42" stroke="#ac6d23" stroke-width="2"/>
+      <circle r="40" fill="url(#edge)" stroke="#ffeab6" stroke-width="1.5"/>
+      <circle r="35" stroke="#ffed9f" stroke-width="2" stroke-dasharray="1 4"/>
+      <use href="#badge" transform="translate(-27 -17) scale(.55)" fill="#985615"/>
+      <use href="#badge" transform="translate(-27 -19) scale(.55)" fill="#ffedaa"/>
+    </g>
+  </g>
+  <path id="loop" d="M-28 174Q100 60 207 158T415 57"/>
+  <g id="waves" stroke-width=".68">
+    <use href="#loop"/><use href="#loop" y="4"/><use href="#loop" y="8"/><use href="#loop" y="12"/><use href="#loop" y="16"/>
+  </g>
+  <g id="chip" stroke="#8b5922" stroke-width=".9">
+    <rect width="47" height="35" rx="7" fill="url(#foil)" stroke="#f9d989"/>
+    <path d="M0 12H15L20 7H29L33 12V23L29 28H20L15 23V12M33 12H47M33 23H47M15 23H0M20 7V0M20 28V35M29 7L35 0M29 28L35 35"/>
+  </g>
+</defs>
+<g filter="url(#shadow)">
+  <g transform="translate(243 23) rotate(12)">
+    <rect width="320" height="189" rx="18" fill="url(#edge)"/>
+    <rect width="320" height="184" rx="18" fill="url(#green)" stroke="#b9e8b7" stroke-width="1.2"/>
+    <path d="M0 34H320V67H0Z" fill="#10241f"/>
+    <rect x="15" y="9" width="290" height="166" rx="12" stroke="#aae7bb" opacity=".36"/>
+  </g>
+  <g transform="translate(189 45) rotate(3)">
+    <rect width="332" height="198" rx="20" fill="url(#edge)"/>
+    <rect width="332" height="193" rx="20" fill="url(#foil)" stroke="#fff3be" stroke-width="1.5"/>
+    <rect x="9" y="9" width="314" height="175" rx="14" stroke="#936322" opacity=".48"/>
+    <path d="M18 27H313" stroke="#fff7bb" stroke-dasharray="2 4"/>
+  </g>
+</g>
+<g transform="translate(107 123) rotate(-13) skewX(3)" filter="url(#shadow)">
+  <rect y="6" width="345" height="200" rx="20" fill="url(#edge)"/>
+  <rect width="345" height="200" rx="19" fill="url(#onyx)" stroke="url(#foil)" stroke-width="2"/>
+  <g clip-path="url(#front)">
+    <rect width="345" height="200" filter="url(#grain)" opacity=".085"/>
+    <g stroke="url(#foil)" opacity=".42" transform="rotate(-21 186 136)">
+      <use href="#waves" y="-52"/><use href="#waves" y="-32"/><use href="#waves" y="-12"/><use href="#waves" y="8"/>
+      <use href="#waves" y="28"/><use href="#waves" y="48"/><use href="#waves" y="68"/><use href="#waves" y="88"/>
+    </g>
+    <path fill="url(#beam)" d="M67-5H319L178 210H-51Z"/>
+  </g>
+  <rect x="8" y="8" width="329" height="184" rx="14" stroke="url(#foil)" opacity=".35"/>
+  <text x="27" y="45" font-family="Arial,sans-serif" font-weight="700" font-size="24" letter-spacing="-.9" fill="#fff3cd">VouchLane</text>
+  <use href="#chip" x="29" y="72"/>
+  <g stroke="#eacc82" stroke-width="2" stroke-linecap="round">
+    <path d="M86 85q4 5 0 10M91 82q6 8 0 16M96 79q8 11 0 22M101 76q10 14 0 28"/>
+  </g>
+  <path d="M29 141H170M29 162H76" stroke="#f7d986" stroke-width="4" stroke-dasharray="5 5" opacity=".88"/>
+  <use href="#badge" transform="translate(207 61) scale(1.15)" fill="#040a0a"/>
+  <use href="#badge" transform="translate(207 58) scale(1.15)" fill="url(#foil)"/>
+  <use href="#star" x="309" y="58"/>
+</g>
+<g filter="url(#shadow)">
+ <use href="#coin" transform="translate(532 240) rotate(20) scale(1.03)"/>
+ <use href="#coin" transform="translate(90 82) rotate(-34) scale(.69 .54)"/>
+ <use href="#coin" transform="translate(60 276) rotate(32) scale(.48 .32)"/>
+</g>
+<use href="#star" transform="translate(149 40) scale(.67)"/>
+<use href="#star" transform="translate(33 168) scale(1.06)"/>
+<use href="#star" transform="translate(576 163) scale(.83)"/>
+<use href="#star" transform="translate(427 307) scale(.62)"/>
+<use href="#star" transform="translate(114 313) scale(.46)"/>
+<use href="#star" transform="translate(509 207) scale(.73)"/>
+</svg>

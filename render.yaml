@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: vouchlane
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: commit
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: BOT_NAME
+        value: VouchLane
+      - key: WEBSITE_ENABLED
+        value: "1"
+      - key: WEB_SECRET
+        generateValue: true
+      - key: ADMIN_WEB_PASSWORD
+        generateValue: true
+      # Optional gateway and supplier secrets can be added from Environment.
