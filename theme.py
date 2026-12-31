@@ -1,8 +1,8 @@
 """UI theme engine: animated-emoji slots, buttons, brand logos, categories.
 
-One central map (slot -> custom_emoji_id). Everything in the UI asks for a *slot*, never a raw emoji,
-so the admin can re-skin the whole bot from the Emoji Picker. If Telegram rejects a custom emoji the
-request is retried with normal emoji automatically (PremiumEmojiMW) - the bot never crashes on it.
+EMO holds button slots, BRANDS holds product marks and MOTION holds animated text slots.
+Legacy installations reuse EMO until the animated pack is provisioned. If Telegram rejects
+a custom emoji, PremiumEmojiMW retries with plain glyphs.
 """
 import hashlib
 import logging
@@ -111,6 +111,7 @@ THEME_PREF = {
     "check": ["VariousAnimations9"], "cancel": ["VariousAnimations9"], "search": ["VariousAnimations9", "NewsEmoji"],
 }
 
+MOTION: dict[str, str] = {}  # animated text only, persisted in message_emoji_ids
 EMO: dict[str, str] = {}  # slot -> custom_emoji_id  (persisted in settings "emoji_slots")
 BRANDS: dict[str, str] = {}  # product keyword -> custom_emoji_id  (persisted in "brand_map")
 LOGO_FILES: dict[str, str] = {}  # product key -> Telegram photo file_id  (persisted in "logo_files")
@@ -133,10 +134,14 @@ def emoji_id(slot: str) -> str | None:
     return EMO.get(slot) or DEFAULT_ICONS.get(slot) or EMO.get(SLOT_ALIAS.get(slot, ""))
 
 
+def message_emoji_id(slot: str) -> str | None:
+    return MOTION.get(slot) if MOTION else emoji_id(slot)
+
+
 def E(slot: str, *, icons: dict[str, str] | None = None) -> str:
     """Inline emoji for a status moment (success / warning / loading ...). Animated if mapped, else plain."""
     g = GLYPH.get(slot, "")
-    cid = emoji_id(slot) if icons is None else icons.get(slot)
+    cid = message_emoji_id(slot) if icons is None else icons.get(slot)
     if cid and CE["on"]:
         if icons is None:
             FALLBACK[cid] = g
@@ -169,15 +174,13 @@ def auto_slot(text: str, cb: str | None, url: str | None, copy) -> str:
 
 
 def btn(text, cb=None, style=None, url=None, icon=None, copy=None):
-    """style: 'primary' (blue) | 'success' (green) | 'danger' (red) | None (neutral).
+    """Leave style unset for neutral buttons that follow the user's Telegram theme.
     icon: a slot name ('shop'), a raw custom_emoji_id (brand logo), or 'none' for no icon. Falls back to a plain emoji prefix."""
     kw = {}
     if icon == "none":  # explicitly no icon (category buttons, page counter)
         icon = None
     elif not icon:
         icon = auto_slot(text, cb, url, copy)
-    if style:
-        kw["style"] = style
     if copy:
         kw["copy_text"] = CopyTextButton(text=copy)
         cb = None
@@ -380,6 +383,8 @@ def brand_id(p: dict) -> str | None:
 
 
 def brand_tag(p: dict) -> str:
+    if MOTION:
+        return E("product")
     bid = brand_id(p) if CE["on"] else None
     if not bid:
         return ""

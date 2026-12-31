@@ -138,6 +138,11 @@ async def load_markups():
         if em:
             EMO.clear()
             EMO.update(json.loads(em))
+        if C.VOUCHLANE_EMOJIS:
+            motion = await db.get_setting("message_emoji_ids")
+            T.MOTION.clear()
+            if motion:
+                T.MOTION.update(json.loads(motion))
         cc = await db.get_setting("cat_cfg")
         if cc:
             d_ = json.loads(cc)
@@ -1090,8 +1095,8 @@ async def shop_screen(cb: CallbackQuery, user: dict, cat: str = "all", page: int
             pr.append(btn(str(page+2), f"sh:{cat}:{page+1}", "primary", icon="next"))
         rows.append(pr)
     rows.append([
-        sb("shop", "grid", f"sv:grid:{cat}:{page}", "primary" if not linear else None),
-        sb("shop", "linear", f"sv:linear:{cat}:{page}", "primary" if linear else None),
+        sb("shop", "grid", f"sv:grid:{cat}:{page}", pre="" if linear else "✓ "),
+        sb("shop", "linear", f"sv:linear:{cat}:{page}", pre="✓ " if linear else ""),
     ])
     rows.append([sb("shop", "search", "ss")])
     if name:
@@ -4798,7 +4803,7 @@ def stop_btn(sid: str):
 def _alert_content(sid: str, p: dict, **extra):
     text = tidy(S.render(sid, C.BOT_NAME, brand=brand_tag(p), name=esc(nice(p["name"])), price=rs(unit_price(p)),
                          stock=f"{p['stock']:,}", max=qty_limit(p), **extra))
-    if sid == "alert_stock":  # like CupponHub: green "Buy <product>" with the product logo, red "Stop Alerts"
+    if sid == "alert_stock":
         mk = kb([sb(sid, "buy", product_callback("p", p["key"]), "success", icon=(brand_id(p) or None), name=short(nice(p["name"]), 40),
                     price=rs(unit_price(p)), total=f"{p['stock']:,}")],
                 [stop_btn(sid)])
@@ -4852,14 +4857,16 @@ async def cmd_fixchatgpt(m: Message, broadcast_manager: broadcasts.Manager):
         return await m.answer("Need exactly one active ChatGPT Business 1 Month listing in My Products with stock.")
     text, markup = _alert_content("alert_new", p)
     logo = brand_id(p)
-    if not logo or f'emoji-id="{logo}"' not in text or not T.CE["on"]:
+    marker = T.message_emoji_id("product") if T.MOTION else logo
+    if (not logo or not T.CE["on"] or f'emoji-id="{marker}"' not in text or
+            not any(b.icon_custom_emoji_id == logo for row in markup.inline_keyboard for b in row)):
         return await m.answer("Check premium emojis and the {brand} field in the new product alert template.")
     audience = set(await db.all_user_ids(alerts_only=True))
     if not audience:
         return await m.answer("Nobody currently has product alerts enabled.")
     preview = await m.answer(text, reply_markup=markup.model_copy(deep=True))
-    if not any(e.custom_emoji_id == logo for e in preview.entities or []):
-        return await m.answer("Telegram did not show the ChatGPT emoji. No alert sent.")
+    if not any(e.custom_emoji_id == marker for e in preview.entities or []):
+        return await m.answer("Telegram did not show the product emoji. No alert sent.")
     token = uuid.uuid4().hex
     _gpt_preview[uid] = (token, time.monotonic() + 300, p["key"], text, markup, audience)
     await m.answer(

@@ -64,6 +64,12 @@ ALERT_THEME = {
     "welcome": "star", "celebrate": "party", "community": "group",
 }
 
+MOTION_SLOTS = {
+    **ALERT_THEME, "cart": "shop", "clock": "clock", "verified": "success", "qty": "list",
+    "price": "money", "bolt": "bolt", "ok": "check", "gem": "diamond", "bank": "pay",
+    "rocket": "rocket", "chart": "chart", "box": "orders", "restock": "refresh",
+}
+
 CFG: dict = {
     "chat": None, "topic": None,
     "purchase": True, "topup": True, "join": True, "stock_add": True, "hourly": True,
@@ -94,9 +100,10 @@ def esc(x) -> str:
 
 def _emoji_id(slot: str) -> str | None:
     override = (CFG["emoji"] or {}).get(slot)
-    if override or slot not in ALERT_THEME or not CFG.get("use_alert_theme", True):
+    slots = MOTION_SLOTS if T.MOTION else ALERT_THEME
+    if override or slot not in slots or not CFG.get("use_alert_theme", True):
         return override
-    return T.emoji_id(ALERT_THEME[slot])
+    return T.message_emoji_id(slots[slot])
 
 
 def e(slot: str) -> str:
@@ -173,7 +180,7 @@ async def source_post(text, icon):
 
 
 async def buy_button(p: dict):
-    """Green 'Buy Now' url-button that opens the product inside the bot."""
+    """Buy Now button that opens the product inside the bot."""
     try:
         if not _me["u"]:
             _me["u"] = (await _bot().me()).username

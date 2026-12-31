@@ -1,5 +1,6 @@
-"""Provision the store's two Telegram custom emoji sets using the Bot API."""
+"""Provision the store's static button and animated message sets using the Bot API."""
 import asyncio
+import base64
 import hashlib
 import json
 import logging
@@ -16,6 +17,8 @@ import theme
 log = logging.getLogger("vouchlane.icons")
 DIR = Path(__file__).parent / "banners"
 NAMES = {kind: json.loads((DIR / f"{kind}.json").read_text()) for kind in ("brands", "navigation")}
+MOTION_FILES = json.loads((DIR / "motion.json").read_text())
+PACKS = {**NAMES, "motion": list(MOTION_FILES)}
 # Each sticker position is bound to its key by the versioned atlas, never by
 # the order returned for an unrelated third-party pack.
 GLYPHS = {"back": "⬅️", "prev": "◀️", "next": "▶️", "grid": "🔲", "list": "📋",
@@ -35,6 +38,11 @@ def tile(kind, key):
 
 
 def inputs(kind):
+    if kind == "motion":
+        return [InputSticker(
+            sticker=BufferedInputFile(base64.b64decode(data, validate=True), filename=f"{key}.tgs"),
+            format="animated", emoji_list=[GLYPHS.get(key, theme.GLYPH.get(key, "✨"))],
+            keywords=[key]) for key, data in MOTION_FILES.items()]
     stickers = []
     for key in NAMES[kind]:
         data = BytesIO()
@@ -47,6 +55,8 @@ def inputs(kind):
 
 
 def version(kind):
+    if kind == "motion":
+        return hashlib.sha256((DIR / "motion.json").read_bytes()).hexdigest()[:10]
     return hashlib.sha256((DIR / f"{kind}.png").read_bytes() + ",".join(NAMES[kind]).encode()).hexdigest()[:10]
 
 
@@ -62,19 +72,22 @@ async def provision(bot, owner, kind, username):
                                          sticker_type="custom_emoji", needs_repainting=False, request_timeout=80)
         pack = await bot.get_sticker_set(name)
     ids = [s.custom_emoji_id for s in pack.stickers]
-    if (pack.sticker_type != "custom_emoji" or len(ids) != len(NAMES[kind]) or
+    if (pack.sticker_type != "custom_emoji" or len(ids) != len(PACKS[kind]) or
             len(set(ids)) != len(ids) or not all(x and x.isdecimal() for x in ids)):
         raise ValueError("Telegram pack does not match the local manifest")
-    return dict(zip(NAMES[kind], ids))
+    if kind == "motion" and not all(s.is_animated for s in pack.stickers):
+        raise ValueError("Message pack contains a non-animated sticker")
+    return dict(zip(PACKS[kind], ids))
 
 
 async def install(bot, db, owner, referral):
     """Only migrate a new pack once. Preserve later edits in the emoji picker."""
     me = await bot.me()
-    for kind in NAMES:
+    for kind in PACKS:
         try:
             marker = f"vl_icons_{kind}_{me.id}"
-            if await db.get_setting(marker) == version(kind):
+            loaded = kind != "motion" or theme.MOTION.keys() == MOTION_FILES.keys()
+            if loaded and await db.get_setting(marker) == version(kind):
                 continue
             icons = await provision(bot, owner, kind, me.username)
             if kind == "brands":
@@ -82,14 +95,18 @@ async def install(bot, db, owner, referral):
                 await db.set_setting("brand_map", json.dumps({**theme.BRANDS, **updates}))
                 theme.BRANDS.update(updates)
                 icons = {"binance": icons["binance"], "gemini": icons["gemini"]}
-            else:
+            if kind == "motion":
+                await db.set_setting("message_emoji_ids", json.dumps(icons))
+                theme.MOTION.clear()
+                theme.MOTION.update(icons)
                 page = {key: icons.get(key, value) for key, value in referral.items()}
                 await db.set_setting("referral_emojis", json.dumps(page))
                 referral.update(page)
-            await db.set_setting("emoji_slots", json.dumps({**theme.EMO, **icons}))
-            theme.EMO.update(icons)
+            else:
+                await db.set_setting("emoji_slots", json.dumps({**theme.EMO, **icons}))
+                theme.EMO.update(icons)
             await db.set_setting(marker, version(kind))
-            log.info("VouchLane %s ready: %d custom emoji IDs", kind, len(NAMES[kind]))
+            log.info("VouchLane %s ready: %d custom emoji IDs", kind, len(PACKS[kind]))
         except TelegramRetryAfter as exc:
             log.warning("VouchLane %s rate limited for %ds", kind, exc.retry_after)
         except TelegramBadRequest as exc:

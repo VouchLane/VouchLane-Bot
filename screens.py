@@ -68,7 +68,7 @@ REG: dict[str, dict] = {
     },
     "product": {
         "title": "Product card", "group": "Shop",
-        "vars": {"brand": "logo emoji", "name": "product name", "tiers": "price lines per quantity range", "price": "price per item", "usdt": "price per item in USDT", "stock": "items in stock", "max": "max per order", "qty": "selected quantity", "total": "total for that quantity"},
+        "vars": {"brand": "product marker", "name": "product name", "tiers": "price lines per quantity range", "price": "price per item", "usdt": "price per item in USDT", "stock": "items in stock", "max": "max per order", "qty": "selected quantity", "total": "total for that quantity"},
         "text": (
             "{brand} <b>{name}</b>\n"
             "\n"
@@ -102,7 +102,7 @@ REG: dict[str, dict] = {
     },
     "confirm": {
         "title": "Order review (enough balance)", "group": "Shop",
-        "vars": {"brand": "logo emoji", "name": "product name", "qty": "quantity", "total": "order total", "balance": "balance now", "after": "balance after payment"},
+        "vars": {"brand": "product marker", "name": "product name", "qty": "quantity", "total": "order total", "balance": "balance now", "after": "balance after payment"},
         "text": (
             "{e_check} <b>Review your order</b>\n"
             "\n"
@@ -118,7 +118,7 @@ REG: dict[str, dict] = {
     },
     "confirm_short": {
         "title": "Order review (balance too low)", "group": "Shop",
-        "vars": {"brand": "logo emoji", "name": "product name", "qty": "quantity", "total": "order total", "balance": "balance now", "short": "missing amount"},
+        "vars": {"brand": "product marker", "name": "product name", "qty": "quantity", "total": "order total", "balance": "balance now", "short": "missing amount"},
         "text": (
             "{e_warning} <b>Insufficient balance</b>\n\n"
             "<blockquote>{brand} {name} × {qty}\n"
@@ -146,7 +146,7 @@ REG: dict[str, dict] = {
     },
     "alert_restock": {
         "title": "Restock alert (sent to all users)", "group": "Alerts",
-        "vars": {"brand": "logo emoji", "name": "product name", "price": "current price", "stock": "items in stock", "max": "max per order"},
+        "vars": {"brand": "product marker", "name": "product name", "price": "current price", "stock": "items in stock", "max": "max per order"},
         "text": (
             "{e_bell} <b>Back in stock</b>\n\n"
             "<blockquote>{brand} <b>{name}</b>\n"
@@ -158,7 +158,7 @@ REG: dict[str, dict] = {
     },
     "alert_price": {
         "title": "Price-drop alert (sent to all users)", "group": "Alerts",
-        "vars": {"brand": "logo emoji", "name": "product name", "old": "previous price", "new": "price now",
+        "vars": {"brand": "product marker", "name": "product name", "old": "previous price", "new": "price now",
                  "drop": "percent saved (e.g. 12)", "stock": "items in stock", "max": "max per order"},
         "text": (
             "{e_tag} <b>Price drop</b>\n\n"
@@ -171,7 +171,7 @@ REG: dict[str, dict] = {
     },
     "alert_new": {
         "title": "New product alert (sent to all users)", "group": "Alerts",
-        "vars": {"brand": "logo emoji", "name": "product name", "price": "price", "stock": "items in stock", "max": "max per order"},
+        "vars": {"brand": "product marker", "name": "product name", "price": "price", "stock": "items in stock", "max": "max per order"},
         "text": (
             "{e_gift} <b>New in store</b>\n\n"
             "<blockquote>{brand} <b>{name}</b>\n"
@@ -182,7 +182,7 @@ REG: dict[str, dict] = {
     },
     "alert_stock": {
         "title": "Stock alert (DM to users: +N added)", "group": "Alerts",
-        "vars": {"brand": "logo emoji", "name": "product name", "added": "items just added (e.g. 25)", "total": "total available now",
+        "vars": {"brand": "product marker", "name": "product name", "added": "items just added (e.g. 25)", "total": "total available now",
                  "price": "current price", "max": "max per order"},
         "text": (
             "{e_siren} <b>Stock Alert!</b>\n\n"
@@ -384,7 +384,7 @@ REG: dict[str, dict] = {
     },
     "order_complete": {
         "title": "Order complete (receipt)", "group": "Shop",
-        "vars": {"brand": "logo emoji", "name": "product name", "qty": "quantity", "paid": "amount paid", "balance": "balance left", "order_id": "order id"},
+        "vars": {"brand": "product marker", "name": "product name", "qty": "quantity", "paid": "amount paid", "balance": "balance left", "order_id": "order id"},
         "text": (
             "{e_party} <b>Payment successful</b>\n\n"
             "<blockquote>{brand} {name} × {qty}\n"
@@ -441,7 +441,7 @@ REG: dict[str, dict] = {
     },
     "deposit_offer": {
         "title": "Deposit offer (sent after an unpaid QR)", "group": "Offers",
-        "vars": {"brand": "reward's brand logo (from the product logo you set)", "reward": "reward name set in /offer", "name": "user's first name",
+        "vars": {"brand": "reward product marker", "reward": "reward name set in /offer", "name": "user's first name",
                  "min": "minimum deposit in ₹ ('any amount' if none)", "hours": "how long the offer is valid"},
         "text": (
             "{e_gift} <b>An exclusive reward, reserved for you</b>\n\n"
@@ -469,7 +469,7 @@ REG: dict[str, dict] = {
     },
     "offer_reward": {
         "title": "Offer reward (sent after the deposit)", "group": "Offers",
-        "vars": {"brand": "reward's brand logo (from the product logo you set)", "coupon": "this user's own coupon (different for every user)",
+        "vars": {"brand": "reward product marker", "coupon": "this user's own coupon (different for every user)",
                  "reward": "reward name set in /offer", "name": "user's first name"},
         "text": (
             "{e_success} <b>Reward unlocked, {name}</b>\n\n"

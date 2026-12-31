@@ -197,7 +197,7 @@ _emoji_lock = asyncio.Lock()
 
 
 def _theme_snapshot():
-    return {slot: theme.emoji_id(slot) or "" for slot in PAGE_LABELS}
+    return {slot: theme.message_emoji_id(slot) or "" for slot in PAGE_LABELS}
 
 
 async def load_page_emojis(db):
@@ -230,10 +230,10 @@ def page_emoji(slot):
     # Older themes sometimes assigned the same premium card to multiple rows.
     # Preserve the saved choices and resolve duplicates only when rendering.
     if slot == "gift":
-        lookup = PAGE_EMOJIS.get if PAGE_EMOJIS else theme.emoji_id
+        lookup = PAGE_EMOJIS.get if PAGE_EMOJIS else theme.message_emoji_id
         gift = lookup("gift")
         if gift and gift in (lookup("pay"), lookup("star")):
-            if theme.emoji_id("check") != lookup("pay"):
+            if theme.message_emoji_id("check") != lookup("pay"):
                 return theme.E("check")
             return theme.GLYPH["gift"]
     return theme.E(slot, icons=PAGE_EMOJIS or None)
