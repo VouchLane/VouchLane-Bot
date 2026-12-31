@@ -80,6 +80,19 @@ async def provision(bot, owner, kind, username):
     return dict(zip(PACKS[kind], ids))
 
 
+async def provision_with_retry(bot, owner, kind, username):
+    """Wait only in the background installer. Recheck the named pack before each upload."""
+    for attempt in range(4):
+        try:
+            return await provision(bot, owner, kind, username)
+        except TelegramRetryAfter as exc:
+            if attempt == 3:
+                raise
+            delay = exc.retry_after + 2
+            log.info("VouchLane %s retrying in %ds", kind, delay)
+            await asyncio.sleep(delay)
+
+
 async def install(bot, db, owner, referral):
     """Only migrate a new pack once. Preserve later edits in the emoji picker."""
     me = await bot.me()
@@ -89,7 +102,7 @@ async def install(bot, db, owner, referral):
             loaded = kind != "motion" or theme.MOTION.keys() == MOTION_FILES.keys()
             if loaded and await db.get_setting(marker) == version(kind):
                 continue
-            icons = await provision(bot, owner, kind, me.username)
+            icons = await provision_with_retry(bot, owner, kind, me.username)
             if kind == "brands":
                 updates = {alias: icons[key] for alias, key in theme.BRAND_KEYS.items()}
                 await db.set_setting("brand_map", json.dumps({**theme.BRANDS, **updates}))

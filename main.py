@@ -138,7 +138,8 @@ async def load_markups():
         if em:
             EMO.clear()
             EMO.update(json.loads(em))
-        if C.VOUCHLANE_EMOJIS:
+        T.SEPARATE_ICONS = C.VOUCHLANE_EMOJIS
+        if T.SEPARATE_ICONS:
             motion = await db.get_setting("message_emoji_ids")
             T.MOTION.clear()
             if motion:

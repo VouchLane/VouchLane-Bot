@@ -1405,7 +1405,7 @@ _PREVIEW = ('<div class="bc-preview"><b>Live preview</b><p class="hint">Custom e
 def compose_tools():
     options, seen = [], set()
     logo = theme.brand_id({"name": "ChatGPT"})
-    if not theme.MOTION and logo and logo.isdecimal():
+    if not (theme.SEPARATE_ICONS or theme.MOTION) and logo and logo.isdecimal():
         options.append(f'<option value="{logo}" data-glyph="🔹">ChatGPT</option>')
         seen.add(logo)
     for slot in ["gemini", *theme.SLOTS]:

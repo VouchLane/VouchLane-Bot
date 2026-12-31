@@ -53,6 +53,19 @@ class MessageMotion(unittest.IsolatedAsyncioTestCase):
         theme.MOTION.pop("shop")
         self.assertEqual(theme.E("shop"), theme.GLYPH["shop"])
 
+    async def test_upload_waits_without_leaking_button_icons(self):
+        theme.MOTION.clear()
+        with (patch.object(theme, "SEPARATE_ICONS", True),
+              patch.object(premium.asyncio, "sleep", AsyncMock()) as sleep,
+              patch.object(premium, "provision", AsyncMock(side_effect=[
+                  premium.TelegramRetryAfter(method=None, message="Wait", retry_after=301), self.ids]))):
+            self.assertIsNone(theme.message_emoji_id("shop"))
+            self.assertNotIn("tg-emoji", theme.brand_tag({"name": "ChatGPT"}))
+            self.assertNotIn("tg-emoji", theme.E("pay", icons=theme.EMO))
+            self.assertEqual(theme.btn("Shop", "shop", icon="shop").icon_custom_emoji_id, "1234")
+            self.assertEqual(await premium.provision_with_retry(None, 1, "motion", "shopbot"), self.ids)
+            sleep.assert_awaited_once_with(303)
+
     async def test_only_animated_pack_accepted(self):
         bot = AsyncMock()
         pack = SimpleNamespace(sticker_type="custom_emoji", stickers=[

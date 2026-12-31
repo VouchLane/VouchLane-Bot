@@ -111,6 +111,7 @@ THEME_PREF = {
     "check": ["VariousAnimations9"], "cancel": ["VariousAnimations9"], "search": ["VariousAnimations9", "NewsEmoji"],
 }
 
+SEPARATE_ICONS = False  # Also keep button icons out of messages while Telegram processes a new pack.
 MOTION: dict[str, str] = {}  # animated text only, persisted in message_emoji_ids
 EMO: dict[str, str] = {}  # slot -> custom_emoji_id  (persisted in settings "emoji_slots")
 BRANDS: dict[str, str] = {}  # product keyword -> custom_emoji_id  (persisted in "brand_map")
@@ -135,12 +136,14 @@ def emoji_id(slot: str) -> str | None:
 
 
 def message_emoji_id(slot: str) -> str | None:
-    return MOTION.get(slot) if MOTION else emoji_id(slot)
+    return MOTION.get(slot) if SEPARATE_ICONS or MOTION else emoji_id(slot)
 
 
 def E(slot: str, *, icons: dict[str, str] | None = None) -> str:
     """Inline emoji for a status moment (success / warning / loading ...). Animated if mapped, else plain."""
     g = GLYPH.get(slot, "")
+    if SEPARATE_ICONS and not MOTION:
+        return g
     cid = message_emoji_id(slot) if icons is None else icons.get(slot)
     if cid and CE["on"]:
         if icons is None:
@@ -383,7 +386,7 @@ def brand_id(p: dict) -> str | None:
 
 
 def brand_tag(p: dict) -> str:
-    if MOTION:
+    if SEPARATE_ICONS or MOTION:
         return E("product")
     bid = brand_id(p) if CE["on"] else None
     if not bid:
