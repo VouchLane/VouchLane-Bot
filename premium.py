@@ -60,15 +60,33 @@ def version(kind):
     return hashlib.sha256((DIR / f"{kind}.png").read_bytes() + ",".join(NAMES[kind]).encode()).hexdigest()[:10]
 
 
-async def provision(bot, owner, kind, username):
+async def animated_inputs(bot, owner, uploaded):
+    """Stage TGS files individually. Keep accepted file IDs across rate-limit waits."""
+    stickers = inputs("motion")
+    for index in range(len(uploaded), len(stickers)):
+        sticker = stickers[index]
+        result = await bot.upload_sticker_file(user_id=owner, sticker=sticker.sticker,
+                                               sticker_format="animated", request_timeout=40)
+        uploaded.append(sticker.model_copy(update={"sticker": result.file_id}))
+        if len(uploaded) % 10 == 0 or len(uploaded) == len(stickers):
+            log.info("VouchLane motion staged %d/%d", len(uploaded), len(stickers))
+        await asyncio.sleep(1)
+    return uploaded
+
+
+async def provision(bot, owner, kind, username, *, uploaded=None):
     name = f"vl_{kind}_{version(kind)}_by_{username}"
     try:
         pack = await bot.get_sticker_set(name)
     except TelegramBadRequest as exc:
         if not any(s in exc.message.lower() for s in ("stickerset_invalid", "sticker set not found", "sticker set name is invalid")):
             raise
+        if kind == "motion":
+            stickers = await animated_inputs(bot, owner, uploaded if uploaded is not None else [])
+        else:
+            stickers = await asyncio.to_thread(inputs, kind)
         await bot.create_new_sticker_set(user_id=owner, name=name, title=f"VouchLane • {kind.title()}",
-                                         stickers=await asyncio.to_thread(inputs, kind),
+                                         stickers=stickers,
                                          sticker_type="custom_emoji", needs_repainting=False, request_timeout=80)
         pack = await bot.get_sticker_set(name)
     ids = [s.custom_emoji_id for s in pack.stickers]
@@ -82,15 +100,51 @@ async def provision(bot, owner, kind, username):
 
 async def provision_with_retry(bot, owner, kind, username):
     """Wait only in the background installer. Recheck the named pack before each upload."""
+    uploaded = []
     for attempt in range(4):
         try:
-            return await provision(bot, owner, kind, username)
+            return await provision(bot, owner, kind, username, uploaded=uploaded)
         except TelegramRetryAfter as exc:
             if attempt == 3:
                 raise
             delay = exc.retry_after + 2
-            log.info("VouchLane %s retrying in %ds", kind, delay)
+            log.info("VouchLane %s retrying %s in %ds", kind, type(exc.method).__name__, delay)
             await asyncio.sleep(delay)
+
+
+async def interim_motion(bot):
+    """Use animated matches from the configured Telegram sets until our own pack is ready."""
+    choices = {}
+    excluded = set(theme.EMO.values()) | set(theme.BRANDS.values()) | set(theme.DEFAULT_ICONS.values())
+    for pack_name in ("FinanceEmoji", "NewsEmoji", "EffectEmoji", "VariousAnimations9"):
+        try:
+            pack = await bot.get_sticker_set(pack_name)
+        except TelegramBadRequest:
+            continue
+        if pack.sticker_type == "custom_emoji":
+            for sticker in pack.stickers:
+                cid = sticker.custom_emoji_id
+                if cid and sticker.is_animated and sticker.emoji and cid not in excluded:
+                    choices.setdefault(theme.base(sticker.emoji), cid)
+    if not choices:
+        return {}
+    result = {}
+    extra = {"product": ["🎟", "🎫", "📦"], "refresh": ["🔄"], "chart": ["📊", "📈"],
+             "clock": ["⏰", "🕒"], "gemini": ["✨"], "cryptobot": ["🪙"]}
+    for key in MOTION_FILES:
+        candidates = [GLYPHS.get(key, theme.GLYPH.get(key, "")), *theme.SLOT_MATCH.get(key, []),
+                      *extra.get(key, []), "✨", "⭐", "💎"]
+        result[key] = next((choices[theme.base(g)] for g in candidates if theme.base(g) in choices), "")
+    return {k: v for k, v in result.items() if v}
+
+
+async def save_motion(db, icons, referral):
+    await db.set_setting("message_emoji_ids", json.dumps(icons))
+    theme.MOTION.clear()
+    theme.MOTION.update(icons)
+    page = {key: icons.get(key, "") for key in referral}
+    await db.set_setting("referral_emojis", json.dumps(page))
+    referral.update(page)
 
 
 async def install(bot, db, owner, referral):
@@ -102,6 +156,14 @@ async def install(bot, db, owner, referral):
             loaded = kind != "motion" or theme.MOTION.keys() == MOTION_FILES.keys()
             if loaded and await db.get_setting(marker) == version(kind):
                 continue
+            if kind == "motion" and theme.SEPARATE_ICONS and not theme.MOTION:
+                try:
+                    interim = await interim_motion(bot)
+                    if interim:
+                        await save_motion(db, interim, referral)
+                        log.info("VouchLane motion interim: %d animated slots", len(interim))
+                except Exception as exc:
+                    log.warning("VouchLane motion interim unavailable: %s", type(exc).__name__)
             icons = await provision_with_retry(bot, owner, kind, me.username)
             if kind == "brands":
                 updates = {alias: icons[key] for alias, key in theme.BRAND_KEYS.items()}
@@ -109,12 +171,7 @@ async def install(bot, db, owner, referral):
                 theme.BRANDS.update(updates)
                 icons = {"binance": icons["binance"], "gemini": icons["gemini"]}
             if kind == "motion":
-                await db.set_setting("message_emoji_ids", json.dumps(icons))
-                theme.MOTION.clear()
-                theme.MOTION.update(icons)
-                page = {key: icons.get(key, value) for key, value in referral.items()}
-                await db.set_setting("referral_emojis", json.dumps(page))
-                referral.update(page)
+                await save_motion(db, icons, referral)
             else:
                 await db.set_setting("emoji_slots", json.dumps({**theme.EMO, **icons}))
                 theme.EMO.update(icons)

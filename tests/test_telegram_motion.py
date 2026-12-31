@@ -91,6 +91,34 @@ class MessageMotion(unittest.IsolatedAsyncioTestCase):
             theme.MOTION.clear()
             theme.MOTION.update(json.loads(saved["message_emoji_ids"]))
             await premium.install(bot, db, 1, referral)
-            provision.assert_awaited_once_with(bot, 1, "motion", "shopbot")
+            provision.assert_awaited_once_with(bot, 1, "motion", "shopbot", uploaded=[])
             self.assertEqual(theme.emoji_id("pay"), "1235")
             self.assertEqual(theme.message_emoji_id("pay"), self.ids["pay"])
+
+    async def test_resume_tgs_without_duplicate_upload(self):
+        bot = AsyncMock()
+        item = SimpleNamespace
+        missing = premium.TelegramBadRequest(method=None, message="STICKERSET_INVALID")
+        ready = item(sticker_type="custom_emoji", stickers=[
+            item(is_animated=True, custom_emoji_id=i) for i in self.ids.values()])
+        bot.get_sticker_set.side_effect = [missing, missing, ready]
+        files = [item(file_id=f"file_{k}") for k in self.ids]
+        files.insert(2, premium.TelegramRetryAfter(method=None, message="Wait", retry_after=20))
+        bot.upload_sticker_file.side_effect = files
+        with patch.object(premium.asyncio, "sleep", AsyncMock()):
+            result = await premium.provision_with_retry(bot, 1, "motion", "shopbot")
+        self.assertEqual(result, self.ids)
+        self.assertEqual(bot.upload_sticker_file.await_count, len(self.ids)+1)
+        stickers = bot.create_new_sticker_set.await_args.kwargs["stickers"]
+        self.assertEqual([s.sticker for s in stickers], [f"file_{k}" for k in self.ids])
+
+    async def test_interim_animated_only(self):
+        bot = AsyncMock()
+        bot.get_sticker_set.return_value = SimpleNamespace(sticker_type="custom_emoji", stickers=[
+            SimpleNamespace(emoji="💳", custom_emoji_id="1234", is_animated=True),
+            SimpleNamespace(emoji="🎁", custom_emoji_id="111", is_animated=False),
+            SimpleNamespace(emoji="🛍", custom_emoji_id="222", is_animated=True),
+            SimpleNamespace(emoji="✨", custom_emoji_id="333", is_animated=True)])
+        interim = await premium.interim_motion(bot)
+        self.assertEqual(interim["shop"], "222")
+        self.assertEqual(set(interim.values()), {"222","333"})
