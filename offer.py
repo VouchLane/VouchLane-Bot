@@ -33,7 +33,7 @@ import config as C
 import screens as S
 import theme as T
 from fmt import RATE
-from theme import btn, kb
+from theme import btn, edit_panel, kb
 
 log = logging.getLogger("offer")
 router = Router()
@@ -343,9 +343,7 @@ def _panel():
 
 
 async def _refresh(cb: CallbackQuery):
-    t, k = _panel()
-    with suppress(Exception):
-        await cb.message.edit_text(t, reply_markup=k)
+    await edit_panel(cb, *_panel())
 
 
 def _admin_m(m: Message) -> bool:

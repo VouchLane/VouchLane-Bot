@@ -29,7 +29,7 @@ from aiogram.types import CallbackQuery, Message
 
 import config as C
 import theme as T
-from theme import btn, kb
+from theme import btn, edit_panel, kb
 
 log = logging.getLogger("feed")
 router = Router()
@@ -489,9 +489,7 @@ async def cb_adm_feed(cb: CallbackQuery):
     if not ctx.is_admin(cb.from_user.id):
         return await cb.answer("Not allowed", show_alert=True)
     await cb.answer()
-    t, k = _panel()
-    with suppress(Exception):
-        await cb.message.edit_text(t, reply_markup=k)
+    await edit_panel(cb, *_panel())
 
 
 @router.callback_query(F.data.startswith("fd:"))
@@ -521,9 +519,7 @@ async def cb_feed(cb: CallbackQuery):
         return
     else:
         return await cb.answer()
-    t, k = _panel()
-    with suppress(Exception):
-        await cb.message.edit_text(t, reply_markup=k)
+    await edit_panel(cb, *_panel())
 
 
 async def send_samples(u):

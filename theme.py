@@ -199,6 +199,28 @@ def btn(text, cb=None, style=None, url=None, icon=None, copy=None):
     return InlineKeyboardButton(text=text, callback_data=cb, url=url, **kw)
 
 
+async def edit_ref(bot, ref, text, mk=None):
+    """Edit a message we only know by (chat_id, message_id, is_photo). Falls back to a new message."""
+    chat_id, mid, is_photo = ref
+    try:
+        if is_photo:
+            await bot.edit_message_caption(chat_id=chat_id, message_id=mid, caption=text, reply_markup=mk)
+        else:
+            await bot.edit_message_text(text, chat_id=chat_id, message_id=mid, reply_markup=mk)
+        return
+    except TelegramBadRequest as e:
+        if "not modified" in str(e).lower():
+            return
+        log.warning("edit failed (%s) -> sending a new message", e)
+    await bot.send_message(chat_id, text, reply_markup=mk)
+
+
+async def edit_panel(cb, text, mk):
+    """Admin panels can open on a banner or a plain command response."""
+    msg = cb.message
+    await edit_ref(cb.bot, (msg.chat.id, msg.message_id, bool(msg.photo)), text, mk)
+
+
 def kb(*rows):
     """Keyboard from rows; None entries (hidden buttons) and empty rows are dropped."""
     out = []

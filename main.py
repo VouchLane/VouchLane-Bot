@@ -59,7 +59,7 @@ from cryptopay import CryptoPay, payment_link
 from ccpay import verify_webhook as cc_verify_webhook
 from rzp import Razorpay, RazorpayError, verify_webhook  # noqa: F401
 from i18n_tr import LANGS, TR as TR_ALL
-from theme import BRANDS, CE, EMO, LOGO_FILES, E, brand_id, brand_tag, btn, cid, kb, nav, nice, pkh, short
+from theme import BRANDS, CE, EMO, LOGO_FILES, E, brand_id, brand_tag, btn, cid, edit_ref, kb, nav, nice, pkh, short
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("bot")
@@ -220,22 +220,6 @@ async def celebrate(bot: Bot, chat_id: int, slot: str = "party", ttl: float = 6)
 
 # ───────────────────────── message rendering (one message, edited in place) ─────────────────────────
 KEEP = object()  # show(..., photo=KEEP): edit whatever is on screen (text or photo caption) without replacing it
-
-
-async def edit_ref(bot: Bot, ref, text, mk=None):
-    """Edit a message we only know by (chat_id, message_id, is_photo). Falls back to a new message."""
-    chat_id, mid, is_photo = ref
-    try:
-        if is_photo:
-            await bot.edit_message_caption(chat_id=chat_id, message_id=mid, caption=text, reply_markup=mk)
-        else:
-            await bot.edit_message_text(text, chat_id=chat_id, message_id=mid, reply_markup=mk)
-        return
-    except TelegramBadRequest as e:
-        if "not modified" in str(e).lower():
-            return
-        log.warning("edit failed (%s) -> sending a new message", e)
-    await bot.send_message(chat_id, text, reply_markup=mk)
 
 
 def screen_banner(sid):

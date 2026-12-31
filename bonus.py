@@ -22,7 +22,7 @@ from aiogram.types import CallbackQuery, Message
 import config as C
 import screens as S
 from fmt import RATE, inr, money
-from theme import E, btn, kb
+from theme import E, btn, edit_panel, kb
 
 log = logging.getLogger("bonus")
 router = Router()
@@ -210,9 +210,7 @@ async def _send_all(bot, admin_id: int, db):
 
 def make_router(is_admin, db):
     async def _refresh(cb: CallbackQuery):
-        t, k = panel()
-        with suppress(Exception):
-            await cb.message.edit_text(t, reply_markup=k)
+        await edit_panel(cb, *panel())
 
     def _adm_msg(m: Message) -> bool:
         return bool(m.from_user) and is_admin(m.from_user.id) and m.chat.type == "private"
