@@ -148,8 +148,8 @@ class InventoryTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(main.HOWTO, {}, clear=True):
             text, _ = main.confirm_view({"tg_id": 321, "balance": 50}, p, 1)
             self.assertNotIn("Terms of Service", text)
-            supplier = dict(p, key="external", own=False, raw={"description": "Supplier metadata"})
-            self.assertEqual(main.checkout_terms(supplier), "")
+            supplier = dict(p, key="external", own=False, raw={"description": "Supplier policy & warranty"})
+            self.assertEqual(main.checkout_terms(supplier), "Supplier policy &amp; warranty")
 
     async def test_catalog_mixed_and_local_only(self):
         other = (await demo.products())["0"]
@@ -224,7 +224,8 @@ class InventoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_supplier_details_require_completed_order_and_owner(self):
         cb = SimpleNamespace(from_user=SimpleNamespace(id=321), answer=AsyncMock(), bot=AsyncMock())
-        with patch.object(main, "db", self.db), patch.dict(main.HOWTO, {"external": "Guide"}, clear=True):
+        with patch.object(main, "_supplier_products", AsyncMock(return_value={})), \
+                patch.object(main, "db", self.db), patch.dict(main.HOWTO, {"external": "Guide"}, clear=True):
             await main.deliver(cb.bot, 321, "CH1", "Test", ["code"], fx=False, key="external")
             cb.bot.send_message.assert_awaited_once()
             cb.data = cb.bot.send_message.await_args.kwargs["reply_markup"].inline_keyboard[0][0].callback_data

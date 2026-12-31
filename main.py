@@ -51,7 +51,7 @@ import website as WEB
 import screens as S
 import theme as T
 import webadmin
-from cupponhub import delivery, uncertain, APIError, APIUncertain, CupponAPI
+from cupponhub import product_terms, delivery, uncertain, APIError, APIUncertain, CupponAPI
 from db import DB, DBError, SEGMENT_LABELS
 from fmt import credit_usdt, inr_only, RATE, both, inr, money, rs, usdt
 from binancepay import BinancePay, BinancePayError
@@ -291,7 +291,7 @@ async def show(ev, text, mk=None, photo=None):
         if photo is None:
             photo = screen_banner("wallet")
         _active_qrs.discard((msg.chat.id, msg.message_id))
-    if (is_photo or photo not in (None, KEEP)) and len(_plain(text)) > 1024:
+    if (is_photo or photo not in (None, KEEP)) and len(_plain(text).encode("utf-16-le")) > 2048:
         # Telegram cannot remove the media or fit this into its caption.
         if is_photo:
             await msg.answer(text, reply_markup=mk)
@@ -333,7 +333,11 @@ async def answer_in(m: Message, state: FSMContext, text: str, mk=None, clear: bo
         await state.clear()
     with suppress(Exception):
         await m.delete()
-    if d.get("ref"):
+    if d.get("ref") and d["ref"][2] and len(_plain(text).encode("utf-16-le")) > 2048:
+        await m.answer(text, reply_markup=mk, disable_web_page_preview=True)
+        with suppress(TelegramBadRequest):
+            await m.bot.edit_message_reply_markup(chat_id=d["ref"][0], message_id=d["ref"][1], reply_markup=None)
+    elif d.get("ref"):
         await edit_ref(m.bot, d["ref"], text, mk)
     else:
         await m.answer(text, reply_markup=mk)
@@ -1274,8 +1278,7 @@ async def msg_custom_qty(m: Message, state: FSMContext, dbuser: dict):
         return await retry_prompt(m, state, _plain(S.render("qty_max", C.BOT_NAME, n=p["max"])))
     if Decimal(str(dbuser.get("balance") or 0)) < pricing.total(p, int(v), markup, dbuser):
         await remember_pending(m.from_user.id, p, int(v))
-    t, k = await order_review(dbuser, p, int(v))
-    await answer_in(m, state, t, k)
+    await present_review(m, dbuser, p, int(v), state)
 
 
 @router.callback_query(F.data.startswith(("pal:", "pal~:")))
@@ -1340,10 +1343,14 @@ _quotes = {}
 
 
 def checkout_terms(p: dict) -> str:
-    """Show store descriptions as plain text alongside any formatted admin guide."""
+    """Use the actual fulfillment source, even for merged inventory."""
     source = stock.source(p)
     guide = HOWTO.get(source["key"]) or HOWTO.get(p["key"]) or ""
-    desc = ((source.get("raw") or {}).get("description") or "").strip() if source.get("own") else ""
+    raw = source.get("raw") or {}
+    if not source.get("own"):
+        # Admin guides remain available separately via How to Use.
+        return esc(product_terms(raw)[1]) or guide
+    desc = (raw.get("description") or "").strip()
     if not desc or desc == _plain(guide):
         return guide
     return esc(desc) + ("\n\n" + guide if guide else "")
@@ -1408,23 +1415,58 @@ async def cb_qty(cb: CallbackQuery, dbuser: dict, state: FSMContext):
         return
     if Decimal(str(dbuser.get("balance") or 0)) < pricing.total(p, qty, markup, dbuser):
         await remember_pending(cb.from_user.id, p, qty)
-    t, k = await order_review(dbuser, p, qty)
-    await show(cb, t, k, KEEP)
+    await present_review(cb, dbuser, p, qty)
 
 
 RULE = "━━━━━━━━━━━━━━━"
+
+
+def telegram_parts(text: str, limit=4096):
+    """Keep formatted messages intact when possible. Never cut an HTML entity in half."""
+    plain = _plain(text)
+    if len(plain.encode("utf-16-le")) <= limit * 2:
+        return [text]
+    parts = []
+    start = 0
+    while start < len(plain):
+        chunk = plain[start:start + limit].encode("utf-16-le")[:limit * 2].decode("utf-16-le", "ignore")
+        if start + len(chunk) < len(plain):
+            for boundary in ("\n", " "):
+                cut = chunk.rfind(boundary)
+                if cut >= len(chunk) // 2:
+                    chunk = chunk[:cut + 1]
+                    break
+        if chunk.strip():
+            parts.append(esc(chunk))
+        start += len(chunk)
+    return parts
+
+
+async def present_review(event, user, product, qty, state=None):
+    """Show all terms immediately, putting the only payment button below the last line."""
+    text, buttons = await order_review(user, product, qty)
+    parts = telegram_parts(text)
+    first_buttons = buttons if len(parts) == 1 else None
+    if state is None:
+        await show(event, parts[0], first_buttons, KEEP)
+    else:
+        await answer_in(event, state, parts[0], first_buttons)
+    for index, part in enumerate(parts[1:], 2):
+        await event.bot.send_message(event.from_user.id, part, disable_web_page_preview=True,
+                                     reply_markup=buttons if index == len(parts) else None)
 
 
 def terms_view(p: dict, qty: int, uid: int, user=None):
     """Terms of Service screen shown after the quantity is chosen and before paying."""
     key = p["key"]
     est = pricing.total(p, qty, markup, user)
-    text = (f"\U0001F4CB <b>Terms of Service</b>\n\n{RULE}\n{checkout_terms(p)}\n{RULE}\n\n"
-            f"<blockquote>{brand_tag(p)} {esc(nice(p['name']))} × {qty}\nTotal  <b>{both(est)}</b></blockquote>\n"
+    product = f"{brand_tag(p)} {esc(nice(p['name']))}".strip()
+    text = (f"{E('copy')} <b>Terms of Service</b>\n\n{RULE}\n{checkout_terms(p)}\n{RULE}\n\n"
+            f"<blockquote>{product} × {qty}\nTotal  <b>{both(est)}</b></blockquote>\n"
             "Tap <b>I Agree — Pay Now</b> to confirm.")
     k = kb([btn("I Agree — Pay Now", quote_button(uid, p, qty, est), "success", icon="check")],
            nav(product_callback("pq", key, qty)))
-    return text.replace("\n ", "\n").replace("<blockquote> ", "<blockquote>").strip(), k
+    return text, k
 
 
 @router.callback_query(F.data.startswith(("hu:", "hu~:")))
@@ -1474,6 +1516,11 @@ async def send_howto(bot: Bot, uid: int, key: str | None):
 async def delivery_terms(key: str | None) -> str:
     """Read the current checkout text, including descriptions of paused products."""
     if not stock.local(key):
+        if key and C.CUPPON_API_KEY:
+            # A private restock must not replace the supplier terms of a past order.
+            product = (await _supplier_products()).get(key)
+            if product:
+                return checkout_terms(product)
         return HOWTO.get(key) or ""
     rows = await stock.listings(db, key, admin=True)
     return checkout_terms({"key": key, "own": True, "raw": rows[0] if rows else {}})
@@ -1720,13 +1767,14 @@ async def cb_delivery_details(cb: CallbackQuery):
     try:
         terms = await delivery_terms(order.get("product_key"))
     except Exception:
-        log.exception("Could not load details for order %s", order["order_id"])
+        log.exception("Could not load details for order %s", cb.data[3:])
         return await cb.answer("Could not load details. Please try again.", show_alert=True)
     if not terms:
         return await cb.answer("No details available.", show_alert=True)
     await cb.answer()
-    await cb.bot.send_message(cb.from_user.id, f"\U0001F4CB <b>Terms of Service</b>\n\n{terms}",
-                              disable_web_page_preview=True)
+    for page in telegram_parts(terms, 4000):
+        await cb.bot.send_message(cb.from_user.id, f"{E('copy')} <b>Terms of Service</b>\n\n{page}",
+                                  disable_web_page_preview=True)
 
 
 @router.callback_query(F.data.startswith("of:"))
@@ -1799,8 +1847,7 @@ async def cb_resume_buy(cb: CallbackQuery, dbuser: dict, state: FSMContext):
         return await show(cb, S.render("unavailable", C.BOT_NAME), kb(nav("shop")))
     if info["short"] > 0:
         return await cb_dep(cb, state, fresh)
-    t, k = await order_review(fresh, info["p"], info["qty"])
-    await show(cb, t, k, KEEP)
+    await present_review(cb, fresh, info["p"], info["qty"])
 
 
 @router.callback_query(F.data == "dep")
