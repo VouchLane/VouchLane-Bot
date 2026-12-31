@@ -44,6 +44,7 @@ from product_alerts import ProductAlerts
 import feed
 import group_cleanup
 import membership
+import marketing
 import offer
 import resellerapi as RA
 import website as WEB
@@ -3041,7 +3042,7 @@ async def admin_view():
         [n(f"Referral bonus · {credit_usdt(C.INVITE_REWARD)}", "refadm:home", "primary")],
         [n("Deposit bonus", "adm_bonus"), n(f"Force join: {'On' if C.FORCE_JOIN else 'Off'}", "adm_fj", "success" if C.FORCE_JOIN else None)],
         [n("Logos", "adm_logos"), n("Categories", "adm_cats")],
-        [n("My products · Stock", "inv:list:0", "primary")],
+        [n("My products · Stock", "inv:list:0", "primary"), btn("Marketing List", "adm_marketing", icon="tag")],
         [n("Supplier", "adm_api"), n("Refresh catalog", "adm_cache")],
         [n("How-to guides", "adm_ht:0"), n(f"Animated emoji: {'On' if CE['on'] else 'Off'}", "adm_ce")],
     ]
@@ -6550,6 +6551,7 @@ def build_dp() -> Dispatcher:
     dp = Dispatcher(storage=MemoryStorage())
     dp.message.outer_middleware(UserMW())
     dp.callback_query.outer_middleware(UserMW())
+    dp.include_router(marketing.make_router(db, is_admin, get_products, unit_price, show))
     dp.include_router(stock_admin.make_router(db, is_admin, show, ask, retry_prompt, answer_in))
     dp.include_router(bonus.make_router(is_admin, db))
     dp.include_router(offer.router)
