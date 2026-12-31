@@ -34,7 +34,15 @@ class MessageMotion(unittest.IsolatedAsyncioTestCase):
             animation = json.loads(gzip.decompress(sticker.sticker.data))
             self.assertEqual((animation["w"], animation["h"], animation["fr"]), (512, 512, 60))
             self.assertLessEqual(animation["op"], 180)
-            self.assertTrue(any(layer["ks"]["s"]["a"] for layer in animation["layers"]))
+            self.assertEqual(animation["assets"], [])
+            self.assertTrue(all(layer["ty"] == 4 for layer in animation["layers"]))
+            # Some loops animate only rotation, opacity or position.
+            transforms = [layer["ks"] for layer in animation["layers"]]
+            transforms += [item for layer in animation["layers"] for group in layer["shapes"]
+                           for item in group["it"] if item["ty"] == "tr"]
+            self.assertTrue(any(prop.get("a") and len(prop["k"]) > 1
+                                for transform in transforms for prop in transform.values()
+                                if isinstance(prop, dict)))
 
     def test_buttons_and_text_are_separate(self):
         for style in ("success", "primary", "danger"):
