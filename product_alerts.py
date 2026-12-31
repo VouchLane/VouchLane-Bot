@@ -6,6 +6,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardMarkup
 
 import stock
+import brand_cards
 import theme
 from broadcasts import Manager, InvalidAction, telegram
 
@@ -43,6 +44,8 @@ class ProductAlerts(Manager):
             delivery = ProductAlerts(self.db, self.bot)
             # A correction was previewed as text with an inline brand emoji.
             delivery.photo = None if correction else theme.logo_src(product)
+            if not correction and not delivery.photo and not (theme.CE["on"] and theme.brand_id(product)):
+                delivery.photo = brand_cards.photo(product)
             await delivery.collect(row, ids, markup=markup)
         except Exception:
             # The private stock queue retries failed events. Once delivery has started,
@@ -66,6 +69,7 @@ class ProductAlerts(Manager):
                 if m.message_id <= 0 or m.chat.id != chat:
                     raise InvalidAction("Invalid photo receipt.")
                 if m.photo:
+                    brand_cards.remember(self.photo, m.photo[-1].file_id)
                     self.photo = m.photo[-1].file_id
                 row["has_photo"] = True
                 return [chat, m.message_id, m.date.timestamp(), True]

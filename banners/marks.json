@@ -1,0 +1,322 @@
+{
+  "adobe": [
+    0,
+    "FF0000",
+    "Adobe"
+  ],
+  "adobeacrobatreader": [
+    1,
+    "EC1C24",
+    "Adobe Acrobat Reader"
+  ],
+  "adobeillustrator": [
+    2,
+    "FF9A00",
+    "Adobe Illustrator"
+  ],
+  "adobephotoshop": [
+    3,
+    "31A8FF",
+    "Adobe Photoshop"
+  ],
+  "adobepremierepro": [
+    4,
+    "9999FF",
+    "Adobe Premiere Pro"
+  ],
+  "airtable": [
+    5,
+    "18BFFF",
+    "Airtable"
+  ],
+  "amazon": [
+    6,
+    "FF9900",
+    "Amazon"
+  ],
+  "applemusic": [
+    7,
+    "FA243C",
+    "Apple Music"
+  ],
+  "asana": [
+    8,
+    "F06A6A",
+    "Asana"
+  ],
+  "autodesk": [
+    9,
+    "000000",
+    "Autodesk"
+  ],
+  "canva": [
+    10,
+    "00C4CC",
+    "Canva"
+  ],
+  "claude": [
+    11,
+    "D97757",
+    "Claude"
+  ],
+  "coursera": [
+    12,
+    "0056D2",
+    "Coursera"
+  ],
+  "crunchyroll": [
+    13,
+    "F47521",
+    "Crunchyroll"
+  ],
+  "discord": [
+    14,
+    "5865F2",
+    "Discord"
+  ],
+  "dropbox": [
+    15,
+    "0061FF",
+    "Dropbox"
+  ],
+  "duolingo": [
+    16,
+    "58CC02",
+    "Duolingo"
+  ],
+  "edx": [
+    17,
+    "02262B",
+    "edX"
+  ],
+  "elevenlabs": [
+    18,
+    "000000",
+    "ElevenLabs"
+  ],
+  "expressvpn": [
+    19,
+    "DA3940",
+    "ExpressVPN"
+  ],
+  "facebook": [
+    20,
+    "0866FF",
+    "Facebook"
+  ],
+  "figma": [
+    21,
+    "F24E1E",
+    "Figma"
+  ],
+  "github": [
+    22,
+    "181717",
+    "GitHub"
+  ],
+  "google": [
+    23,
+    "4285F4",
+    "Google"
+  ],
+  "googlegemini": [
+    24,
+    "8E75B2",
+    "Google Gemini"
+  ],
+  "grammarly": [
+    25,
+    "027E6F",
+    "Grammarly"
+  ],
+  "instagram": [
+    26,
+    "FF0069",
+    "Instagram"
+  ],
+  "jetbrains": [
+    27,
+    "000000",
+    "JetBrains"
+  ],
+  "kaspersky": [
+    28,
+    "006D5C",
+    "Kaspersky"
+  ],
+  "linkedin": [
+    29,
+    "0A66C2",
+    "LinkedIn"
+  ],
+  "microsoft": [
+    30,
+    "5E5E5E",
+    "Microsoft"
+  ],
+  "microsoftoutlook": [
+    31,
+    "0078D4",
+    "Microsoft Outlook"
+  ],
+  "netflix": [
+    32,
+    "E50914",
+    "Netflix"
+  ],
+  "nordvpn": [
+    33,
+    "4687FF",
+    "NordVPN"
+  ],
+  "notion": [
+    34,
+    "000000",
+    "Notion"
+  ],
+  "openai": [
+    35,
+    "412991",
+    "OpenAI"
+  ],
+  "perplexity": [
+    36,
+    "1FB8CD",
+    "Perplexity"
+  ],
+  "pinterest": [
+    37,
+    "BD081C",
+    "Pinterest"
+  ],
+  "playstation": [
+    38,
+    "0070D1",
+    "PlayStation"
+  ],
+  "primevideo": [
+    39,
+    "1F2E3E",
+    "Prime Video"
+  ],
+  "protonvpn": [
+    40,
+    "66DEB1",
+    "Proton VPN"
+  ],
+  "reddit": [
+    41,
+    "FF4500",
+    "Reddit"
+  ],
+  "roblox": [
+    42,
+    "000000",
+    "Roblox"
+  ],
+  "scribd": [
+    43,
+    "1E7B85",
+    "Scribd"
+  ],
+  "skillshare": [
+    44,
+    "00FF84",
+    "Skillshare"
+  ],
+  "slack": [
+    45,
+    "4A154B",
+    "Slack"
+  ],
+  "snapchat": [
+    46,
+    "FFFC00",
+    "Snapchat"
+  ],
+  "soundcloud": [
+    47,
+    "FF5500",
+    "SoundCloud"
+  ],
+  "spotify": [
+    48,
+    "1ED760",
+    "Spotify"
+  ],
+  "steam": [
+    49,
+    "000000",
+    "Steam"
+  ],
+  "surfshark": [
+    50,
+    "1EBFBF",
+    "Surfshark"
+  ],
+  "telegram": [
+    51,
+    "26A5E4",
+    "Telegram"
+  ],
+  "tidal": [
+    52,
+    "000000",
+    "Tidal"
+  ],
+  "tiktok": [
+    53,
+    "000000",
+    "TikTok"
+  ],
+  "trello": [
+    54,
+    "0052CC",
+    "Trello"
+  ],
+  "twitch": [
+    55,
+    "9146FF",
+    "Twitch"
+  ],
+  "udemy": [
+    56,
+    "A435F0",
+    "Udemy"
+  ],
+  "unity": [
+    57,
+    "FFFFFF",
+    "Unity"
+  ],
+  "vimeo": [
+    58,
+    "1AB7EA",
+    "Vimeo"
+  ],
+  "whatsapp": [
+    59,
+    "25D366",
+    "WhatsApp"
+  ],
+  "windows": [
+    60,
+    "0078D4",
+    "Windows"
+  ],
+  "xbox": [
+    61,
+    "107C10",
+    "Xbox"
+  ],
+  "youtube": [
+    62,
+    "FF0000",
+    "YouTube"
+  ],
+  "zoom": [
+    63,
+    "0B5CFF",
+    "Zoom"
+  ]
+}

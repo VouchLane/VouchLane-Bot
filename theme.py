@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiogram.client.session.middlewares.base import BaseRequestMiddleware
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.methods import EditMessageCaption, EditMessageText, SendDocument, SendMessage, SendPhoto
+from aiogram.methods import EditMessageMedia, EditMessageCaption, EditMessageText, SendDocument, SendMessage, SendPhoto
 from aiogram.types import CopyTextButton, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 
 log = logging.getLogger("theme")
@@ -221,7 +221,7 @@ def nav(back: str | None = None):
 
 # ───────────────────────── fallback middleware ─────────────────────────
 _TGE = re.compile(r'<tg-emoji emoji-id="\d+">(.*?)</tg-emoji>', re.S)
-_CE_METHODS = (SendMessage, EditMessageText, SendPhoto, SendDocument, EditMessageCaption)
+_CE_METHODS = (EditMessageMedia, SendMessage, EditMessageText, SendPhoto, SendDocument, EditMessageCaption)
 
 
 def _has_icons(mk) -> bool:
@@ -229,18 +229,26 @@ def _has_icons(mk) -> bool:
 
 
 def _strip_ce(method):
+    """Copy immutable Telegram media and buttons, leaving shared templates intact."""
+    media = isinstance(method, EditMessageMedia)
+    content = method.media if media else method
+    changes = {}
     for attr in ("text", "caption"):
-        v = getattr(method, attr, None)
+        v = getattr(content, attr, None)
         if isinstance(v, str):
-            setattr(method, attr, _TGE.sub(r"\1", v))
+            changes[attr] = _TGE.sub(r"\1", v)
+    if media:
+        changes = {"media": content.model_copy(update=changes)}
     mk = getattr(method, "reply_markup", None)
     if isinstance(mk, InlineKeyboardMarkup):
-        for row in mk.inline_keyboard:
-            for b in row:
-                if b.icon_custom_emoji_id:
-                    g = FALLBACK.get(b.icon_custom_emoji_id, "🔹")
-                    b.text = f"{g} {b.text}"
-                    b.icon_custom_emoji_id = None
+        def plain(button):
+            if not button.icon_custom_emoji_id:
+                return button
+            glyph = FALLBACK.get(button.icon_custom_emoji_id, "◇")
+            return button.model_copy(update={"text": f"{glyph} {button.text}", "icon_custom_emoji_id": None})
+
+        changes["reply_markup"] = kb(*[[plain(b) for b in row] for row in mk.inline_keyboard])
+    return method.model_copy(update=changes)
 
 
 class PremiumEmojiMW(BaseRequestMiddleware):
@@ -250,7 +258,8 @@ class PremiumEmojiMW(BaseRequestMiddleware):
     async def __call__(self, make_request, bot, method):
         if not isinstance(method, _CE_METHODS):
             return await make_request(bot, method)
-        body = f"{getattr(method, 'text', '') or ''}{getattr(method, 'caption', '') or ''}"
+        content = method.media if isinstance(method, EditMessageMedia) else method
+        body = f"{getattr(method, 'text', '') or ''}{getattr(content, 'caption', '') or ''}"
         used = "<tg-emoji" in body or _has_icons(getattr(method, "reply_markup", None))
         if not used:
             return await make_request(bot, method)
@@ -259,11 +268,12 @@ class PremiumEmojiMW(BaseRequestMiddleware):
             CE["fail"] = 0
             return res
         except TelegramBadRequest as e:
-            if "not modified" in str(e).lower():
+            if "not modified" in str(e).lower() or not any(
+                word in str(e).lower() for word in ("emoji", "icon", "entity", "entities", "custom_emoji", "premium", "sticker")
+            ):
                 raise
             log.warning("custom emoji rejected (%s) -> retrying with plain emoji", e)
-            _strip_ce(method)
-            res = await make_request(bot, method)
+            res = await make_request(bot, _strip_ce(method))
             CE["fail"] += 1
             if CE["fail"] >= 3:
                 CE["on"] = False

@@ -32,10 +32,10 @@ REG: dict[str, dict] = {
         "title": "Home (main menu)", "group": "Main",
         "vars": {"name": "user's first name", "balance": "wallet balance", "spent": "total spent"},
         "text": (
-            "{e_diamond} <b>{bot_name}</b>\n"
+            "✦  <b>{bot_name}</b>\n"
             "Welcome, <b>{name}</b>.\n"
             "\n"
-            "<blockquote>{e_wallet} Available balance\n"
+            "<blockquote>Available balance\n"
             "<b>{balance}</b>\n"
             "\n"
             "Total spent   {spent}</blockquote>\n"
@@ -53,7 +53,7 @@ REG: dict[str, dict] = {
         "title": "Shop (category / product list)", "group": "Shop",
         "vars": {"title": "category name", "view": "Grid / Linear", "count": "products in this list"},
         "text": (
-            "{e_shop} <b>{title}</b>\n"
+            "<b>{title}</b>\n"
             "{count} products  ·  {view}\n"
             "\n"
             "Choose a product to check pricing and availability."
@@ -72,12 +72,12 @@ REG: dict[str, dict] = {
         "text": (
             "{brand} <b>{name}</b>\n"
             "\n"
-            "<blockquote>{e_tag} Price per item\n"
+            "<blockquote>Price per item\n"
             "{tiers}\n"
             "\n"
             "{stock} in stock  ·  1–{max} per order</blockquote>\n"
             "\n"
-            "{e_shop} Choose a quantity"
+            "Choose a quantity"
         ),
         "buttons": {"howto": ("How to Use", "Shown only for products that have a how-to guide"),
                     "custom": ("Custom Quantity", "Lets the buyer type any quantity"),
@@ -551,6 +551,10 @@ def set_emoji_hook(fn):
 
 # ─────────────────────────── button controls (hide / icon) ───────────────────────────
 def default_icon(sid: str, key: str) -> str:
+    # Keep navigation still. Explicit admin choices and brand IDs take priority.
+    if (sid in {"nav", "home", "shop", "wallet", "product"} or
+            key in {"shop", "stop", "menu", "home", "back", "alerts_on", "alerts_off"}):
+        return ""
     return ICONS.get((sid, key), "")
 
 

@@ -18,15 +18,16 @@ from types import SimpleNamespace
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BufferedInputFile, CallbackQuery, ErrorEvent, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import BufferedInputFile, CallbackQuery, ErrorEvent, InlineKeyboardMarkup, InputMediaPhoto, Message, WebAppInfo
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiohttp import web
 import payment_qr
+import brand_cards
 
 import config as C
 import stock
@@ -240,6 +241,8 @@ async def _send_photo(msg: Message, photo, caption, mk, *, welcome=False):
     options = {"message_effect_id": FX_PARTY} if welcome and C.WELCOME_FX else {}
     try:
         sent = await msg.answer_photo(photo, caption=caption, reply_markup=mk, **options)
+        if sent.photo:
+            brand_cards.remember(photo, sent.photo[-1].file_id)
         if isinstance(photo, T.FSInputFile) and isinstance(photo.path, T.Path) and photo.path.parent == T.BANNER_DIR and sent.photo:
             T.banner_ids[photo.path.stem] = sent.photo[-1].file_id
         return sent
@@ -251,34 +254,67 @@ async def _send_photo(msg: Message, photo, caption, mk, *, welcome=False):
         return None
 
 
+async def _edit_photo(cb, photo, caption, mk):
+    """Edit text → photo or photo → photo without moving the user's keyboard."""
+    msg = cb.message
+    if msg.photo and isinstance(photo, str) and msg.photo[-1].file_id == photo:
+        await edit_ref(cb.bot, (msg.chat.id, msg.message_id, True), caption, mk)
+        return True
+    try:
+        result = await cb.bot.edit_message_media(
+            chat_id=msg.chat.id, message_id=msg.message_id,
+            media=InputMediaPhoto(media=photo, caption=caption), reply_markup=mk,
+        )
+    except TelegramBadRequest as exc:
+        if "not modified" in str(exc).lower():
+            return True
+        for name, old in list(T.banner_ids.items()):
+            if old == photo:
+                T.banner_ids.pop(name, None)
+        brand_cards.forget(photo)
+        log.info("Media edit unavailable, using current message")
+        return False
+    if getattr(result, "photo", None):
+        file_id = result.photo[-1].file_id
+        if isinstance(photo, T.FSInputFile) and T.Path(photo.path).parent == T.BANNER_DIR:
+            T.banner_ids[T.Path(photo.path).stem] = file_id
+        brand_cards.remember(photo, file_id)
+    return True
+
+
 async def show(ev, text, mk=None, photo=None):
-    """Navigation primitive.
-    photo=None  -> a text screen (if a photo card is on screen it is replaced: Telegram can't edit photo->text)
-    photo=KEEP  -> edit in place (caption if it is a photo, text otherwise)
-    photo=<src> -> a photo card (replaces a text screen; the old message is removed after the new one is sent)"""
+    """Keep navigation in one message, including switches between banners."""
     if not isinstance(ev, CallbackQuery):
-        if photo not in (None, KEEP):
-            if await _send_photo(ev, photo, text, mk):
-                return
+        if photo not in (None, KEEP) and await _send_photo(ev, photo, text, mk):
+            return
         await ev.answer(text, reply_markup=mk)
         return
     msg = ev.message
     is_photo = bool(msg.photo)
-    if photo is KEEP:
-        await edit_ref(ev.bot, (msg.chat.id, msg.message_id, is_photo), text, mk)
-        return
-    if photo is not None:
-        if await _send_photo(msg, photo, text, mk):
-            with suppress(Exception):
-                await msg.delete()
+    # Keep one-time QR messages separate. Their expiry watcher must never
+    # delete the main menu or leave a cancelled payment QR over a new screen.
+    if is_photo and msg.reply_markup and any(
+        (b.callback_data or "").startswith("rv:") for row in msg.reply_markup.inline_keyboard for b in row
+    ) and photo is not KEEP:
+        if photo is None:
+            photo = screen_banner("wallet")
+        _active_qrs.discard((msg.chat.id, msg.message_id))
+    if (is_photo or photo not in (None, KEEP)) and len(_plain(text)) > 1024:
+        # Telegram cannot remove the media or fit this into its caption.
+        if is_photo:
+            await msg.answer(text, reply_markup=mk)
+            with suppress(TelegramBadRequest):
+                await msg.edit_reply_markup(reply_markup=None)
             return
-        photo = None  # photo failed -> plain text screen
-    if is_photo:
-        await msg.answer(text, reply_markup=mk)
-        with suppress(Exception):
-            await msg.delete()
+        photo = None
+    if photo not in (None, KEEP) and await _edit_photo(ev, photo, text, mk):
         return
-    await edit_ref(ev.bot, (msg.chat.id, msg.message_id, False), text, mk)
+    await edit_ref(ev.bot, (msg.chat.id, msg.message_id, is_photo), text, mk)
+
+
+async def _ack(cb):
+    with suppress(TelegramAPIError):
+        await cb.answer()
 
 
 async def ask(cb: CallbackQuery, state: FSMContext, st, text: str, cancel_cb: str, **data):
@@ -694,7 +730,7 @@ async def cmd_start(m: Message, command: CommandObject, dbuser: dict, state: FSM
             p = find_by_hash(await get_products(), arg[2:])
             if p and p["stock"] > 0 and not pricing.blocked(p, dbuser):
                 pt, pk = product_screen(p, 1, m.from_user.id, dbuser)
-                return await show(m, pt, pk, T.logo_src(p))
+                return await show(m, pt, pk, T.logo_src(p) or brand_cards.photo(p))
     t, k = home_view(dbuser, m.from_user)
     ph = screen_banner("home")
     if ph and await _send_photo(m, ph, t, k, welcome=True):
@@ -719,7 +755,7 @@ async def cb_web_login(cb: CallbackQuery):
 @router.callback_query(F.data == "home")
 async def cb_home(cb: CallbackQuery, dbuser: dict, state: FSMContext):
     await state.clear()
-    await cb.answer()
+    spawn(_ack(cb))
     t, k = home_view(dbuser, cb.from_user)
     await show(cb, t, k, screen_banner("home"))
 
@@ -738,7 +774,7 @@ async def cb_oos(cb: CallbackQuery):
 @router.callback_query(F.data == "wallet")
 async def cb_wallet(cb: CallbackQuery, dbuser: dict, state: FSMContext):
     await state.clear()
-    await cb.answer()
+    spawn(_ack(cb))
     bal = Decimal(str(dbuser["balance"]))
     text = S.render("wallet", C.BOT_NAME, balance=both(bal, up=False), usdt=usdt(bal),
                     inr="₹" + inr((bal * RATE["inr"]).quantize(Decimal("0.01"), rounding=ROUND_DOWN)),
@@ -747,9 +783,8 @@ async def cb_wallet(cb: CallbackQuery, dbuser: dict, state: FSMContext):
                     rate=f"1 USDT = ₹{RATE['inr'].normalize():f}", id=cb.from_user.id)
     await show(cb, text, kb(
         [sb("wallet", "add", "dep", "success")],
-        [sb("wallet", "orders", "ord:0", "primary")],
-        [sb("wallet", "redeem", "redeem")],
-        [sb("wallet", "shop", "shop", "success")],
+        [sb("wallet", "orders", "ord:0"), sb("wallet", "redeem", "redeem")],
+        [sb("wallet", "shop", "shop", "primary")],
         [sb("wallet", "back", "home")]), screen_banner("wallet"))
 
 
@@ -831,13 +866,15 @@ def shop_item_btn(p: dict, linear: bool, user=None):
     """Green = in stock, red = sold out. Label: 'Name (stock)'. Linear view also shows the rupee price."""
     bid = brand_id(p) if CE["on"] else None
     name = short(p["name"], 34 if linear else 22)
+    if not bid:
+        name = brand_cards.badge(p) + "  " + name
     if p["stock"] > 0 and not pricing.blocked(p, user):
         label = f"{name} · {usdt(unit_price(p, user))} ({p['stock']:,})" if linear else f"{name} ({p['stock']:,})"
-        return btn(label, product_callback("p", p["key"]), "success", icon=bid or "shop")
-    return btn(f"{name} · Sold out" if linear else f"{name} (0)", "oos", "danger", icon=bid or "warning")
+        return btn(label, product_callback("p", p["key"]), "success", icon=bid or "none")
+    return btn(f"{name} · Sold out" if linear else f"{name} (0)", "oos", "danger", icon=bid or "none")
 
 
-ALL_GRID, ALL_LIST = 60, 30  # entries per page on the main shop screen (Telegram allows 100 buttons per message)
+ALL_GRID, ALL_LIST = 12, 8  # entries per page on the main shop screen (Telegram allows 100 buttons per message)
 
 
 def brand_btn(c: str, members: list):
@@ -851,7 +888,8 @@ def brand_btn(c: str, members: list):
             if votes:
                 top, cnt = votes.most_common(1)[0]
                 bid = top if cnt * 2 > len(members) else None
-    return btn(cat_label(c), f"sh:{cid(c)}:0", "primary", icon=bid or "none")
+    label = cat_label(c) if bid else brand_cards.badge({"name": c}) + "  " + cat_label(c)
+    return btn(label, f"sh:{cid(c)}:0", "primary", icon=bid or "none")
 
 
 @router.message(Command("sourcezip"))
@@ -991,14 +1029,27 @@ async def cb_sourcepay(cb: CallbackQuery):
 
 async def shop_screen(cb: CallbackQuery, user: dict, cat: str = "all", page: int = 0):
     uid = cb.from_user.id
-    listing = None
-    if cat == "all":
+    async def optional_listing():
         try:
-            listing = await source_sale.load(db)
+            return await source_sale.load(db)
         except Exception:
             log.warning("Source listing temporarily unavailable")
-    visible = bool(listing and listing["published"])
-    prods = await _products_or_error(cb, allow_empty=visible)
+            return None
+
+    if cat == "all":
+        listing, catalog = await asyncio.gather(optional_listing(), get_products(), return_exceptions=True)
+        visible = bool(listing and listing["published"])
+        if isinstance(catalog, Exception):
+            log.warning("Shop catalog unavailable: %s", type(catalog).__name__)
+            if not visible:
+                await show(cb, S.render("store_unavailable", C.BOT_NAME),
+                           kb([sb("store_unavailable", "retry", "shop", "primary")], nav()))
+                return
+            catalog = {}
+        prods = catalog
+    else:
+        visible = False
+        prods = await _products_or_error(cb)
     if prods is None:
         return
     if not prods and not visible:
@@ -1056,27 +1107,27 @@ async def shop_screen(cb: CallbackQuery, user: dict, cat: str = "all", page: int
 @router.callback_query(F.data == "shop")
 async def cb_shop(cb: CallbackQuery, state: FSMContext, dbuser: dict):
     await state.clear()
-    await cb.answer()
+    spawn(_ack(cb))
     await shop_screen(cb, dbuser, "all", 0)
 
 
 @router.callback_query(F.data.startswith("sh:"))
 async def cb_sh(cb: CallbackQuery, dbuser: dict):
-    await cb.answer()
+    spawn(_ack(cb))
     _, cat, pg = cb.data.split(":")
     await shop_screen(cb, dbuser, cat, int(pg))
 
 
 @router.callback_query(F.data.startswith("c:"))  # old v7 category buttons still on screen
 async def cb_category(cb: CallbackQuery, dbuser: dict):
-    await cb.answer()
+    spawn(_ack(cb))
     _, h, pg = cb.data.split(":")
     await shop_screen(cb, dbuser, h, int(pg))
 
 
 @router.callback_query(F.data.startswith("sv:"))
 async def cb_view(cb: CallbackQuery, dbuser: dict):
-    await cb.answer()
+    spawn(_ack(cb))
     _, mode, cat, pg = cb.data.split(":")
     VIEW[cb.from_user.id] = "linear" if mode == "linear" else "grid"
     await shop_screen(cb, dbuser, cat, 0 if cat == "all" else int(pg))
@@ -1153,7 +1204,7 @@ def product_screen(p: dict, n: int, uid: int, user=None):
     rows.append([sb("product", "custom", product_callback("pcq", key), "success")])
     off = ALERTS_OFF.get(uid, False)
     rows.append([sb("product", "alerts_on" if off else "alerts_off", product_callback("pal", key),
-                    "primary" if off else "danger")])
+                    "primary" if off else None)])
     if HOWTO.get(key):  # guide / terms the admin wrote for this product
         rows.append([sb("product", "howto", product_callback("hu", key, 1))])
     rows.append(nav(product_back({}, p, uid))[:1])  # just "Back", like the reference
@@ -1164,10 +1215,7 @@ async def render_product(cb: CallbackQuery, p: dict, uid: int, n: int = 1, *, us
     if pricing.blocked(p, user):
         return await show(cb, "This offer is temporarily unavailable.", kb(nav("shop")))
     t, k = product_screen(p, n, uid, user)
-    src = T.logo_src(p)
-    # A previous photo can be the store banner or a different product.
-    photo = src
-    await show(cb, t, k, photo)
+    await show(cb, t, k, T.logo_src(p) or brand_cards.photo(p))
 
 
 @router.callback_query(F.data.startswith(("p:", "p~:")))
@@ -1178,12 +1226,12 @@ async def cb_product(cb: CallbackQuery, state: FSMContext, dbuser: dict = None):
         return
     p = prods.get(_button_key(cb.data, prods))
     if not p:
-        await cb.answer()
+        spawn(_ack(cb))
         await show(cb, S.render("unavailable", C.BOT_NAME), kb(nav("shop")))
         return
     if p["stock"] <= 0:
         return await cb.answer("Sold out right now.", show_alert=True)
-    await cb.answer()
+    spawn(_ack(cb))
     track(cb.from_user.id, "product_view", product_key=p["key"])
     await render_product(cb, p, cb.from_user.id, user=dbuser)
 
@@ -1610,7 +1658,7 @@ def order_product(key, name) -> dict:
 
 @router.callback_query(F.data.startswith("ord:"))
 async def cb_orders(cb: CallbackQuery):
-    await cb.answer()
+    spawn(_ack(cb))
     page = int(cb.data[4:])
     rows = await db.list_orders(cb.from_user.id, PAGE // 2 + 1, page * (PAGE // 2))
     size = PAGE // 2
@@ -1710,7 +1758,7 @@ async def cb_order_file(cb: CallbackQuery):
 # ───────────────────────── 15. referral ─────────────────────────
 @router.callback_query(F.data == "ref")
 async def cb_ref(cb: CallbackQuery, dbuser: dict):
-    await cb.answer()
+    spawn(_ack(cb))
     return await referral_view(cb, dbuser)
 
 
@@ -1788,7 +1836,12 @@ async def cb_dep(cb: CallbackQuery, state: FSMContext, dbuser: dict):
     if deposits_enabled():
         rows.append([sb("deposit_menu", "crypto", "depc", "primary" if not rows else None, icon="pay")])
     if not rows:
-        await show(cb, S.render("deposit_manual", C.BOT_NAME, info=C.DEPOSIT_INFO, id=cb.from_user.id),
+        setup = ""
+        if is_admin(cb.from_user.id) and binance_missing():
+            setup = "\n\n<b>Binance Pay setup</b>\nMissing in Railway: " + ", ".join(
+                f"<code>{key}</code>" for key in binance_missing()
+            )
+        await show(cb, S.render("deposit_manual", C.BOT_NAME, info=C.DEPOSIT_INFO, id=cb.from_user.id) + setup,
                    kb([ssupport("deposit_manual", "support", "primary")], nav("wallet")))
         return
     rows.append(nav("wallet"))
@@ -2252,6 +2305,11 @@ BP_TRIES: dict[int, list[float]] = defaultdict(list)  # uid -> recent attempt ti
 BP_LOCK = asyncio.Lock()  # verify + credit one Order ID at a time
 
 
+def binance_missing():
+    return [key for key in ("BINANCE_API_KEY", "BINANCE_API_SECRET", "BINANCE_PAY_ID")
+            if not getattr(C, key, "").strip()]
+
+
 def bp_enabled() -> bool:
     return bpay is not None and bool(C.BINANCE_PAY_ID)
 
@@ -2273,7 +2331,7 @@ def bp_hint(err: str) -> str:
     if "451" in e:
         return "Binance blocks this server's country. Redeploy the bot in a Singapore / Frankfurt region (or set BINANCE_API_BASE to a relay)."
     if "2015" in e or "invalid api-key" in e or "permissions" in e:
-        return "API key / IP problem. In Binance → API Management: enable 'Enable Reading' and remove the IP restriction (Render IPs change)."
+        return "Check Binance API read permission and verify the server IP is allowlisted. Keep withdrawal permissions disabled."
     if "1021" in e or "timestamp" in e:
         return "Server clock is off. Retry; if it persists contact the host."
     if "1022" in e or "signature" in e:
@@ -2423,7 +2481,7 @@ async def cmd_bpdebug(m: Message):
     if not is_admin(m.from_user.id):
         return
     if not bp_enabled():
-        return await m.answer("Binance Pay is not configured (BINANCE_API_KEY / BINANCE_API_SECRET / BINANCE_PAY_ID).")
+        return await m.answer("Binance Pay setup incomplete. Missing: " + ", ".join(binance_missing()))
     try:
         raw = await bpay.history_all(int((time.time() - 7 * 86400) * 1000), max_pages=1)
         txs = await bpay.incoming(int((time.time() - 7 * 86400) * 1000), C.BINANCE_PAY_ASSETS)
@@ -2743,6 +2801,9 @@ async def reconcile_store(bot):
         await asyncio.sleep(120)
 
 
+_active_qrs = set()
+
+
 async def rzp_watch(bot: Bot, ref: str, chat_id: int, msg_id: int, until: float):
     """Polls Razorpay every few seconds while the QR is live → instant auto-credit, no webhook needed."""
     paid = False
@@ -2751,14 +2812,17 @@ async def rzp_watch(bot: Bot, ref: str, chat_id: int, msg_id: int, until: float)
         try:
             d = await db.get_deposit(ref)
             if not d or d["status"] == "cancelled":
+                _active_qrs.discard((chat_id, msg_id))
                 return
             if await rzp_verify(bot, ref, d):
                 paid = True
                 break
         except Exception:
             log.warning("rzp watch hiccup for %s", ref, exc_info=True)
-    with suppress(Exception):
-        await bot.delete_message(chat_id, msg_id)
+    if (chat_id, msg_id) in _active_qrs:
+        _active_qrs.discard((chat_id, msg_id))
+        with suppress(Exception):
+            await bot.delete_message(chat_id, msg_id)
     if not paid:
         with suppress(Exception):
             await db.expire_upi()
@@ -2857,13 +2921,12 @@ async def start_rzp(ev, uid: int, inr_amt: Decimal):
 
     caption = S.render("upi_qr", C.BOT_NAME, amount=inr(inr_amt), credit=money(usd), minutes=C.RAZORPAY_EXPIRY_MIN, ref=ref)
     mk = kb([sb("upi_qr", "check", f"rv:{ref}", "primary")], [sb("upi_qr", "cancel", f"dx:{ref}", "danger"), sb("upi_qr", "home", "home")])
-    if isinstance(ev, CallbackQuery):
-        with suppress(Exception):
-            await ev.message.delete()
-        chat = ev.message
+    chat = ev.message if isinstance(ev, CallbackQuery) else ev
+    if isinstance(ev, CallbackQuery) and await _edit_photo(ev, photo, caption, mk):
+        sent = chat
     else:
-        chat = ev
-    sent = await chat.answer_photo(photo, caption=caption, reply_markup=mk)
+        sent = await chat.answer_photo(photo, caption=caption, reply_markup=mk)
+    _active_qrs.add((sent.chat.id, sent.message_id))
     if loader:
         with suppress(Exception):
             await loader.delete()
@@ -2889,8 +2952,7 @@ async def cb_rz_check(cb: CallbackQuery):
         return await cb.answer("Couldn't check right now. Try again in a few seconds.", show_alert=True)
     if ok:
         await cb.answer("Payment received")
-        with suppress(Exception):
-            await cb.message.delete()
+        await show(cb, "<b>Payment received</b>\nYour wallet has been credited.", kb(nav("wallet")), screen_banner("wallet"))
     else:
         await cb.answer("Not received yet. It is detected automatically, usually within seconds.", show_alert=True)
 
@@ -4731,8 +4793,8 @@ ALERT_MAX_PER_CYCLE = 15     # safety: a supplier glitch can't blast dozens of m
 
 
 def stop_btn(sid: str):
-    """'Stop Alerts' (red) - callback, so one tap mutes the user's alerts without leaving the chat."""
-    return sb(sid, "stop", "alerts_off", "danger")
+    """Mute product alerts without leaving the chat."""
+    return sb(sid, "stop", "alerts_off")
 
 
 def _alert_content(sid: str, p: dict, **extra):
@@ -4743,7 +4805,7 @@ def _alert_content(sid: str, p: dict, **extra):
                     price=rs(unit_price(p)), total=f"{p['stock']:,}")],
                 [stop_btn(sid)])
     else:
-        logo = brand_id(p) if T.chatgpt_brand(p) and S.icon_is_on(sid, "buy") else None
+        logo = brand_id(p) if S.icon_is_on(sid, "buy") else None
         mk = kb([sb(sid, "buy", product_callback("p", p["key"]), "primary", icon=logo)],
                 [sb(sid, "shop", "shop")] if sid != "alert_restock" else None,  # restock alert: only the Buy button
                 [stop_btn(sid)])
@@ -6625,6 +6687,8 @@ def main():
         spawn(gemini.watch(bot, db, deliver))
         if bp_enabled():
             log.info("Binance Pay (amount + Order ID verification) enabled")
+        elif C.BINANCE_API_KEY or C.BINANCE_API_SECRET or C.BINANCE_PAY_ID:
+            log.warning("Binance Pay disabled. Missing: %s", ", ".join(binance_missing()))
         if ccpay:
             spawn(cc_reconcile(bot))
 
