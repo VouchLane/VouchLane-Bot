@@ -2,7 +2,7 @@ import gzip
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 
 import demo
 import feed
@@ -91,7 +91,7 @@ class MessageMotion(unittest.IsolatedAsyncioTestCase):
             theme.MOTION.clear()
             theme.MOTION.update(json.loads(saved["message_emoji_ids"]))
             await premium.install(bot, db, 1, referral)
-            provision.assert_awaited_once_with(bot, 1, "motion", "shopbot", uploaded=[])
+            provision.assert_awaited_once_with(bot, 1, "motion", "shopbot", uploaded=[], checkpoint=ANY)
             self.assertEqual(theme.emoji_id("pay"), "1235")
             self.assertEqual(theme.message_emoji_id("pay"), self.ids["pay"])
 
@@ -122,3 +122,36 @@ class MessageMotion(unittest.IsolatedAsyncioTestCase):
         interim = await premium.interim_motion(bot)
         self.assertEqual(interim["shop"], "222")
         self.assertEqual(set(interim.values()), {"222","333"})
+
+    async def test_resume_after_process_restart(self):
+        bot, db = AsyncMock(), AsyncMock()
+        saved = {}
+        db.get_setting.side_effect = saved.get
+        db.set_setting.side_effect = saved.__setitem__
+        ready = SimpleNamespace(sticker_type="custom_emoji", stickers=[
+            SimpleNamespace(is_animated=True, custom_emoji_id=i) for i in self.ids.values()])
+        missing = premium.TelegramBadRequest(method=None, message="STICKERSET_INVALID")
+        bot.get_sticker_set.side_effect = [missing, missing, ready]
+        files = [SimpleNamespace(file_id=f"file_{k}") for k in self.ids]
+        files.insert(3, InterruptedError())
+        bot.upload_sticker_file.side_effect = files
+        with patch.object(premium.asyncio, "sleep", AsyncMock()):
+            with self.assertRaises(InterruptedError):
+                await premium.provision_with_retry(bot, 1, "motion", "shopbot", db=db, marker="bot")
+            result = await premium.provision_with_retry(bot, 1, "motion", "shopbot", db=db, marker="bot")
+        self.assertEqual(result, self.ids)
+        self.assertEqual(bot.upload_sticker_file.await_count, len(self.ids)+1)
+        stickers = bot.create_new_sticker_set.await_args.kwargs["stickers"]
+        self.assertEqual([s.sticker for s in stickers], [f"file_{k}" for k in self.ids])
+
+    async def test_cooldowns_with_progress_resume(self):
+        async def limited(*args, uploaded, checkpoint):
+            if len(uploaded) >= 6:
+                return self.ids
+            uploaded.append(SimpleNamespace(sticker="staged"))
+            raise premium.TelegramRetryAfter(method=None, message="Wait", retry_after=300)
+        with (patch.object(premium, "provision", limited),
+              patch.object(premium.asyncio, "sleep", AsyncMock()) as sleep):
+            result = await premium.provision_with_retry(None, 1, "motion", "shopbot")
+            self.assertEqual(result, self.ids)
+            self.assertEqual(sleep.await_count, 6)

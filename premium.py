@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import logging
+import time
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -60,7 +61,7 @@ def version(kind):
     return hashlib.sha256((DIR / f"{kind}.png").read_bytes() + ",".join(NAMES[kind]).encode()).hexdigest()[:10]
 
 
-async def animated_inputs(bot, owner, uploaded):
+async def animated_inputs(bot, owner, uploaded, checkpoint):
     """Stage TGS files individually. Keep accepted file IDs across rate-limit waits."""
     stickers = inputs("motion")
     for index in range(len(uploaded), len(stickers)):
@@ -68,13 +69,15 @@ async def animated_inputs(bot, owner, uploaded):
         result = await bot.upload_sticker_file(user_id=owner, sticker=sticker.sticker,
                                                sticker_format="animated", request_timeout=40)
         uploaded.append(sticker.model_copy(update={"sticker": result.file_id}))
+        if checkpoint:
+            await checkpoint(uploaded, 0)
         if len(uploaded) % 10 == 0 or len(uploaded) == len(stickers):
             log.info("VouchLane motion staged %d/%d", len(uploaded), len(stickers))
         await asyncio.sleep(1)
     return uploaded
 
 
-async def provision(bot, owner, kind, username, *, uploaded=None):
+async def provision(bot, owner, kind, username, *, uploaded=None, checkpoint=None):
     name = f"vl_{kind}_{version(kind)}_by_{username}"
     try:
         pack = await bot.get_sticker_set(name)
@@ -82,7 +85,7 @@ async def provision(bot, owner, kind, username, *, uploaded=None):
         if not any(s in exc.message.lower() for s in ("stickerset_invalid", "sticker set not found", "sticker set name is invalid")):
             raise
         if kind == "motion":
-            stickers = await animated_inputs(bot, owner, uploaded if uploaded is not None else [])
+            stickers = await animated_inputs(bot, owner, uploaded if uploaded is not None else [], checkpoint)
         else:
             stickers = await asyncio.to_thread(inputs, kind)
         await bot.create_new_sticker_set(user_id=owner, name=name, title=f"VouchLane • {kind.title()}",
@@ -98,17 +101,37 @@ async def provision(bot, owner, kind, username, *, uploaded=None):
     return dict(zip(PACKS[kind], ids))
 
 
-async def provision_with_retry(bot, owner, kind, username):
-    """Wait only in the background installer. Recheck the named pack before each upload."""
+async def provision_with_retry(bot, owner, kind, username, *, db=None, marker=None):
+    """Resume the accepted prefix of this manifest. A cooldown with progress is not a failure."""
     uploaded = []
-    for attempt in range(4):
+    checkpoint = None
+    if kind == "motion" and db is not None:
+        key = f"upload_{marker}_{version(kind)}"
+
+        async def checkpoint(files, until):
+            await db.set_setting(key, json.dumps({"ids": [s.sticker for s in files], "until": until}))
+
+        state = json.loads(await db.get_setting(key) or "{}")
+        ids = state.get("ids", [])
+        if len(ids) <= len(MOTION_FILES) and all(isinstance(i, str) and i for i in ids):
+            uploaded = [st.model_copy(update={"sticker": cid}) for st, cid in zip(inputs(kind), ids)]
+        if state.get("until", 0) > time.time():
+            await asyncio.sleep(max(0, state["until"] - time.time()))
+
+    stalled = 0
+    while True:
+        before = len(uploaded)
         try:
-            return await provision(bot, owner, kind, username, uploaded=uploaded)
+            return await provision(bot, owner, kind, username, uploaded=uploaded, checkpoint=checkpoint)
         except TelegramRetryAfter as exc:
-            if attempt == 3:
-                raise
             delay = exc.retry_after + 2
-            log.info("VouchLane %s retrying %s in %ds", kind, type(exc.method).__name__, delay)
+            if checkpoint:
+                await checkpoint(uploaded, time.time() + delay)
+            stalled = 0 if len(uploaded) > before else stalled + 1
+            if stalled >= 4:
+                raise
+            log.info("VouchLane %s retrying %s in %ds (%d staged)", kind, type(exc.method).__name__,
+                     delay, len(uploaded))
             await asyncio.sleep(delay)
 
 
@@ -164,7 +187,7 @@ async def install(bot, db, owner, referral):
                         log.info("VouchLane motion interim: %d animated slots", len(interim))
                 except Exception as exc:
                     log.warning("VouchLane motion interim unavailable: %s", type(exc).__name__)
-            icons = await provision_with_retry(bot, owner, kind, me.username)
+            icons = await provision_with_retry(bot, owner, kind, me.username, db=db, marker=marker)
             if kind == "brands":
                 updates = {alias: icons[key] for alias, key in theme.BRAND_KEYS.items()}
                 await db.set_setting("brand_map", json.dumps({**theme.BRANDS, **updates}))
