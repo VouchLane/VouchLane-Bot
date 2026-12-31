@@ -10,6 +10,8 @@ the corresponding products and belong to their respective owners.
 
 The following app icons come from the respective service websites.
 
+- ElevenReader – https://elevenreader.io/apple-touch-icon.png
+- ElevenLabs – https://elevenlabs.io/icon.svg
 - Grok – grok.com
 - Muse – muse.ai
 - iLovePDF – www.ilovepdf.com
@@ -22,4 +24,4 @@ The following app icons come from the respective service websites.
 - Gaana – gaana.com via the Google favicon service
 - Canva – www.canva.com
 
-The PNG sheets contain eight 100×100 cells per row. Each JSON file lists keys in row-major order.
+The PNG sheets contain up to eight 100×100 cells per row. Each JSON file lists keys in row-major order.

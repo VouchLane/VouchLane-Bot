@@ -317,7 +317,8 @@ TYPOS = {"linkdin": "linkedin", "linkedn": "linkedin", "likedin": "linkedin", "s
 BRAND_KEYS = {
     "chatgpt": "openai", "openai": "openai", "codex": "codex", "grok": "grok",
     "apple music": "applemusic", "applemusic": "applemusic", "steam": "steam", "spotify": "spotify",
-    "edx": "edx", "eleven reader": "elevenlabs", "elevenlabs": "elevenlabs", "eleven labs": "elevenlabs",
+    "edx": "edx", "eleven reader": "elevenreader", "elevenreader": "elevenreader",
+    "elevenlabs": "elevenlabs", "eleven labs": "elevenlabs",
     "gana": "gaana", "gaana": "gaana", "hotmail": "microsoftoutlook", "outlook": "microsoftoutlook",
     "ilovepdf": "ilovepdf", "ilove pdf": "ilovepdf", "i love pdf": "ilovepdf",
     "jetbrains": "jetbrains", "pdf go": "pdf2go", "pdf2go": "pdf2go", "pdfgo": "pdf2go",

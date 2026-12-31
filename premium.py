@@ -17,7 +17,10 @@ import theme
 
 log = logging.getLogger("vouchlane.icons")
 DIR = Path(__file__).parent / "banners"
-NAMES = {kind: json.loads((DIR / f"{kind}.json").read_text()) for kind in ("brands", "navigation")}
+# Later sheets override individual brands without republishing the entire Telegram set.
+BRAND_SHEETS = ("brands", "eleven")
+NAMES = {kind: json.loads((DIR / f"{kind}.json").read_text()) for kind in (*BRAND_SHEETS, "navigation")}
+BRAND_SHEET = {slug: kind for kind in BRAND_SHEETS for slug in NAMES[kind]}
 MOTION_FILES = json.loads((DIR / "motion.json").read_text())
 PACKS = {**NAMES, "motion": list(MOTION_FILES)}
 # Each sticker position is bound to its key by the versioned atlas, never by
@@ -27,7 +30,7 @@ GLYPHS = {"back": "⬅️", "prev": "◀️", "next": "▶️", "grid": "🔲", 
           "product": "🎟️", "stop": "🔕", "cancel": "❌", "check": "✅"}
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=len(NAMES))
 def sheet(kind):
     return Image.open(DIR / f"{kind}.png").convert("RGBA")
 
@@ -36,6 +39,10 @@ def tile(kind, key):
     i = NAMES[kind].index(key)
     x, y = (i % 8) * 100, (i // 8) * 100
     return sheet(kind).crop((x, y, x+100, y+100))
+
+
+def brand_tile(slug):
+    return tile(BRAND_SHEET[slug], slug)
 
 
 def inputs(kind):
@@ -188,14 +195,15 @@ async def install(bot, db, owner, referral):
                 except Exception as exc:
                     log.warning("VouchLane motion interim unavailable: %s", type(exc).__name__)
             icons = await provision_with_retry(bot, owner, kind, me.username, db=db, marker=marker)
-            if kind == "brands":
-                updates = {alias: icons[key] for alias, key in theme.BRAND_KEYS.items()}
+            if kind in BRAND_SHEETS:
+                updates = {alias: icons[key] for alias, key in theme.BRAND_KEYS.items()
+                           if BRAND_SHEET[key] == kind}
                 await db.set_setting("brand_map", json.dumps({**theme.BRANDS, **updates}))
                 theme.BRANDS.update(updates)
-                icons = {"binance": icons["binance"], "gemini": icons["gemini"]}
+                icons = {key: icons[key] for key in ("binance", "gemini") if key in icons}
             if kind == "motion":
                 await save_motion(db, icons, referral)
-            else:
+            elif icons:
                 await db.set_setting("emoji_slots", json.dumps({**theme.EMO, **icons}))
                 theme.EMO.update(icons)
             await db.set_setting(marker, version(kind))

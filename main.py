@@ -601,17 +601,19 @@ def home_view(user: dict, tg_user):
     text = S.render("home", C.BOT_NAME, name=esc(tg_user.first_name or "there"),
                     balance=both(user["balance"], up=False), spent=both(user["total_spent"]))
     shopping = [sb("home", "shop", "shop", "primary")]
-    links = []
     site = WEB.site_url()
-    if WEB.enabled() and site.startswith("https://"):
-        links.append(sb("home", "website", url=site + "/"))
+    website = sb("home", "website", url=site + "/") if WEB.enabled() and site.startswith("https://") else None
+    language = sb("home", "language", "lang")
+    api_button = sb("home", "api", "apiu") if RA.enabled() else None
     rows = [
         shopping,
         [sb("home", "wallet", "wallet"), sb("home", "orders", "ord:0")],
         [sb("home", "refer", "ref"), ssupport("home", "support")],
     ]
-    rows.append(links + ([sb("home", "api", "apiu")] if RA.enabled() else []))
-    rows.append([sb("home", "language", "lang")])
+    if website:
+        rows.extend([[website, api_button], [language]])
+    else:
+        rows.append([language, api_button])
     if is_admin(tg_user.id):
         rows.append([sb("home", "admin", "adm")])
     return text, kb(*rows)

@@ -73,7 +73,7 @@ class Navigation(unittest.IsolatedAsyncioTestCase):
 
     async def test_navigation_and_brand_icons(self):
         slots = {key:str(i+100) for i,key in enumerate(premium.NAMES["navigation"])}
-        logos = {key:str(500+premium.NAMES["brands"].index(slug)) for key,slug in main.T.BRAND_KEYS.items()}
+        logos = {key:str(500+list(premium.BRAND_SHEET).index(slug)) for key,slug in main.T.BRAND_KEYS.items()}
         with (patch.dict(main.S.OVR, {}, clear=True), patch.dict(main.EMO, slots, clear=True),
               patch.dict(main.BRANDS, logos, clear=True), patch.dict(main.CE, on=True)):
             for screen,key in (("shop","grid"), ("shop","linear"), ("shop","search"), ("shop","menu"),
@@ -121,3 +121,48 @@ class Navigation(unittest.IsolatedAsyncioTestCase):
             main.C.BINANCE_PAY_ID="123456789"
             await main.cb_dep(self.cb,AsyncMock(),{})
             self.assertIn("bp",[b.callback_data for row in main.show.await_args.args[2].inline_keyboard for b in row])
+
+class ElevenAndHome(unittest.IsolatedAsyncioTestCase):
+    async def test_eleven_pack_only_updates_two_brands(self):
+        bot, db = AsyncMock(), AsyncMock()
+        bot.me.return_value = NS(id=7, username="shopbot")
+        saved = {f"vl_icons_{kind}_7": premium.version(kind) for kind in premium.PACKS if kind != "eleven"}
+        db.get_setting.side_effect = saved.get
+        db.set_setting.side_effect = saved.__setitem__
+        logos = {"elevenreader": "1111", "elevenlabs": "2222"}
+        with (patch.dict(main.BRANDS, {"eleven reader":"old", "elevenlabs":"old", "figma":"3333"}, clear=True),
+              patch.dict(main.T.MOTION, dict.fromkeys(premium.MOTION_FILES, "4444"), clear=True),
+              patch.dict(main.CE, on=True),
+              patch.object(premium, "provision_with_retry", AsyncMock(return_value=logos)) as create):
+            for _ in range(2):
+                await premium.install(bot, db, 1, {})
+            self.assertEqual(create.await_count, 1)
+            self.assertEqual(create.await_args.args[2], "eleven")
+            self.assertNotIn("emoji_slots", saved)
+            self.assertEqual(main.BRANDS["figma"], "3333")
+            for name, slug, label in (("ELEVEN READER ULTRA","elevenreader","ElevenReader"),
+                                      ("ElevenReader Ultra","elevenreader","ElevenReader"),
+                                      ("ELEVENLABS","elevenlabs","ElevenLabs"),
+                                      ("Eleven Labs","elevenlabs","ElevenLabs")):
+                self.assertEqual(main.brand_btn(name, []).icon_custom_emoji_id, logos[slug])
+                self.assertEqual(brand_cards.identity({"name": name}), (slug, label))
+            self.assertEqual(premium.brand_tile("elevenreader").getpixel((10,50))[:3], (0,0,0))
+            self.assertEqual(premium.brand_tile("elevenlabs").getpixel((10,50))[:3], (255,255,255))
+
+    def test_home_uses_free_space_when_website_hidden(self):
+        def rows():
+            _, keyboard = main.home_view(dict(balance=0, total_spent=0), NS(id=9, first_name="User"))
+            return [[b.callback_data or b.url for b in row] for row in keyboard.inline_keyboard]
+
+        with (patch.dict(main.S.OVR, {"home":{"hidden":["website"]}}, clear=True),
+              patch.object(main.WEB, "enabled", return_value=True),
+              patch.object(main.WEB, "site_url", return_value="https://example.org"),
+              patch.object(main.RA, "enabled", return_value=True) as api,
+              patch.object(main.C, "ADMIN_IDS", {9})):
+            self.assertEqual(rows()[-2:], [["lang", "apiu"], ["adm"]])
+            self.assertNotIn("https://example.org/", sum(rows(), []))
+            api.return_value = False
+            self.assertEqual(rows()[-2:], [["lang"], ["adm"]])
+            api.return_value = True
+            main.S.OVR.clear()
+            self.assertEqual(rows()[-3:], [["https://example.org/", "apiu"], ["lang"], ["adm"]])

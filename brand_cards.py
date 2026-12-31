@@ -15,6 +15,7 @@ import premium
 _DIR = Path(__file__).parent / "banners"
 _MARKS = json.loads((_DIR / "marks.json").read_text())
 _LABELS = {
+    "elevenreader": "ElevenReader", "elevenlabs": "ElevenLabs",
     "capcut": "CapCut", "grok": "Grok", "gaana": "Gaana", "ilovepdf": "iLovePDF",
     "pdf2go": "PDF2Go", "pocketfm": "Pocket FM", "muse": "Muse AI", "popvpn": "PopVPN",
     "hma": "HMA", "gemini": "Gemini", "microsoftoutlook": "Outlook", "codex": "Codex",
@@ -26,7 +27,7 @@ def identity(p):
     name = unicodedata.normalize("NFKC", str(p.get("name") or "")).strip()
     keyword = theme.brand_keyword(p)
     slug = theme.BRAND_KEYS.get(keyword) or theme.simpleicons_slug({"name": name})
-    if slug in premium.NAMES["brands"] or slug in _MARKS:
+    if slug in premium.BRAND_SHEET or slug in _MARKS:
         title = _LABELS.get(slug) or (_MARKS[slug][2] if slug in _MARKS else slug.title())
         return slug, "ChatGPT" if keyword == "chatgpt" else title
     return "", name[:16] or "VouchLane"
@@ -48,8 +49,8 @@ def _cover(slug, title):
     for x in range(470, 1150, 17):
         draw.ellipse((x, -195, x+540, 415), outline="#165447", width=1)
     draw.rounded_rectangle((63, 51, 245, 233), radius=49, fill="#fffdf5")
-    if slug in premium.NAMES["brands"]:
-        logo = premium.tile("brands", slug).resize((144,144), Image.Resampling.LANCZOS)
+    if slug in premium.BRAND_SHEET:
+        logo = premium.brand_tile(slug).resize((144,144), Image.Resampling.LANCZOS)
         image.paste(logo, (82, 70), logo)
     elif slug:
         i, color, _ = _MARKS[slug]

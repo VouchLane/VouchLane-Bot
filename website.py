@@ -508,7 +508,7 @@ async def _logo_source(p: dict):
     key = T.BRAND_KEYS.get(T.brand_keyword(p))
     if key:
         buf = BytesIO()
-        premium.tile("brands", key).save(buf, "PNG")
+        premium.brand_tile(key).save(buf, "PNG")
         return buf.getvalue(), "image/png"
     # Last-resort real logo: Simple Icons CDN, keyed by a brand word in the
     # product NAME only (theme.simpleicons_slug). No supplier image, admin
