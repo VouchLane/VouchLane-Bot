@@ -4,50 +4,32 @@ from functools import lru_cache
 from io import BytesIO
 import json
 from pathlib import Path
-import re
 import unicodedata
 
 from aiogram.types import BufferedInputFile
 from PIL import Image, ImageDraw, ImageFont
 
 import theme
+import premium
 
 _DIR = Path(__file__).parent / "banners"
 _MARKS = json.loads((_DIR / "marks.json").read_text())
-_ALIASES = {
-    "apple music": "applemusic", "microsoft office": "microsoft", "office": "microsoft",
-    "amazon prime": "primevideo", "prime video": "primevideo", "hot mail": "microsoftoutlook",
-    "hotmail": "microsoftoutlook", "outlook": "microsoftoutlook", "edx": "edx",
-    "eleven reader": "elevenlabs", "elevenlabs": "elevenlabs", "jetbrains": "jetbrains",
-    "unity": "unity", "scribd": "scribd", "nord vpn": "nordvpn", "express vpn": "expressvpn",
-    "proton vpn": "protonvpn", "codex": "openai", "veo 3": "google",
+_LABELS = {
+    "capcut": "CapCut", "grok": "Grok", "gaana": "Gaana", "ilovepdf": "iLovePDF",
+    "pdf2go": "PDF2Go", "pocketfm": "Pocket FM", "muse": "Muse AI", "popvpn": "PopVPN",
+    "hma": "HMA", "gemini": "Gemini", "microsoftoutlook": "Outlook", "codex": "Codex",
 }
-_WORDMARKS = {"capcut": "CapCut", "grok": "Grok", "gana": "Gaana", "gaana": "Gaana",
-              "ilovepdf": "iLovePDF", "pdf go": "PDF Go", "pocket fm": "Pocket FM",
-              "muse ai": "Muse AI", "pop vpn": "Pop VPN", "hma": "HMA"}
 _ids = OrderedDict()
 
 
 def identity(p):
     name = unicodedata.normalize("NFKC", str(p.get("name") or "")).strip()
-    lower = name.lower()
-    slug = next((v for k, v in _ALIASES.items() if re.search(r"(?<!\w)" + re.escape(k) + r"(?![a-z])", lower)), None)
-    slug = slug or theme.simpleicons_slug({"name": name})
-    if slug in _MARKS:
-        title = {"openai": "ChatGPT" if theme.chatgpt_brand(p) else "OpenAI",
-                 "googlegemini": "Gemini", "microsoftoutlook": "Outlook"}.get(slug, _MARKS[slug][2])
-        return slug, title
-    for key, title in _WORDMARKS.items():
-        if key in lower:
-            return "", title
-    words = re.findall(r"[a-zA-Z0-9]+", name)
-    return "", (words[0][:16] if words else "VouchLane")
-
-
-def badge(p):
-    title = identity(p)[1]
-    char = title[0].upper()
-    return chr(0x24B6 + ord(char) - 65) if "A" <= char <= "Z" else "◇"
+    keyword = theme.brand_keyword(p)
+    slug = theme.BRAND_KEYS.get(keyword) or theme.simpleicons_slug({"name": name})
+    if slug in premium.NAMES["brands"] or slug in _MARKS:
+        title = _LABELS.get(slug) or (_MARKS[slug][2] if slug in _MARKS else slug.title())
+        return slug, "ChatGPT" if keyword == "chatgpt" else title
+    return "", name[:16] or "VouchLane"
 
 
 @lru_cache(maxsize=1)
@@ -66,7 +48,10 @@ def _cover(slug, title):
     for x in range(470, 1150, 17):
         draw.ellipse((x, -195, x+540, 415), outline="#165447", width=1)
     draw.rounded_rectangle((63, 51, 245, 233), radius=49, fill="#fffdf5")
-    if slug:
+    if slug in premium.NAMES["brands"]:
+        logo = premium.tile("brands", slug).resize((144,144), Image.Resampling.LANCZOS)
+        image.paste(logo, (82, 70), logo)
+    elif slug:
         i, color, _ = _MARKS[slug]
         x, y = i % 8 * 144, i // 8 * 144
         mask = _sheet().crop((x, y, x+144, y+144)).getchannel("A").resize((114,114), Image.Resampling.LANCZOS)
@@ -74,8 +59,8 @@ def _cover(slug, title):
             color = "0B392D"
         image.paste("#" + color, (97, 85, 211, 199), mask)
     else:
-        initials = "".join(re.findall(r"[A-Z]", title))[:2] or title[:1].upper()
-        draw.text((153, 135), initials, font=_font(80), fill="#105448", anchor="mm", stroke_width=2)
+        generic = premium.tile("navigation", "product").resize((124,124), Image.Resampling.LANCZOS)
+        image.paste(generic, (92, 80), generic)
     draw.text((291, 71), "V O U C H L A N E", font=_font(24), fill="#F2D289")
     size = 65
     while size > 26 and draw.textlength(title, font=_font(size)) > 538:

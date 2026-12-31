@@ -77,3 +77,11 @@ Open `http://127.0.0.1:3000/`. Create an account with made-up details, for examp
 - Run `tests/store.sql` only in an isolated test database after the schema is installed. It checks reservation, refunds, duplicate submissions, wallet linking, payment credit and review handling, then rolls back its test rows.
 
 - Run `docker build -t vouchlane:test .` and then `sh tests/hosting.sh` to simulate both hosts with the storefront enabled and disabled. The smoke tests disable external networking and mock Telegram and Supabase.
+
+## Telegram custom emoji
+
+Set `VOUCHLANE_EMOJIS=1` to register the two bundled custom emoji packs for the bot.
+The lowest numeric Telegram ID in `ADMIN_IDS` owns the sets and must have started the bot.
+Telegram emoji sets are shareable. Only the included icons are uploaded, never customer or order data.
+A pack is registered once per version. Settings in the admin emoji picker are retained on normal restarts.
+The client must support Telegram custom emoji and the bot must be eligible to use them.

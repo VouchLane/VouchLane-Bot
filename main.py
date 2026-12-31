@@ -28,6 +28,7 @@ from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_applicati
 from aiohttp import web
 import payment_qr
 import brand_cards
+import premium
 
 import config as C
 import stock
@@ -866,12 +867,10 @@ def shop_item_btn(p: dict, linear: bool, user=None):
     """Green = in stock, red = sold out. Label: 'Name (stock)'. Linear view also shows the rupee price."""
     bid = brand_id(p) if CE["on"] else None
     name = short(p["name"], 34 if linear else 22)
-    if not bid:
-        name = brand_cards.badge(p) + "  " + name
     if p["stock"] > 0 and not pricing.blocked(p, user):
         label = f"{name} · {usdt(unit_price(p, user))} ({p['stock']:,})" if linear else f"{name} ({p['stock']:,})"
-        return btn(label, product_callback("p", p["key"]), "success", icon=bid or "none")
-    return btn(f"{name} · Sold out" if linear else f"{name} (0)", "oos", "danger", icon=bid or "none")
+        return btn(label, product_callback("p", p["key"]), "success", icon=bid or "product")
+    return btn(f"{name} · Sold out" if linear else f"{name} (0)", "oos", "danger", icon=bid or "product")
 
 
 ALL_GRID, ALL_LIST = 12, 8  # entries per page on the main shop screen (Telegram allows 100 buttons per message)
@@ -888,8 +887,7 @@ def brand_btn(c: str, members: list):
             if votes:
                 top, cnt = votes.most_common(1)[0]
                 bid = top if cnt * 2 > len(members) else None
-    label = cat_label(c) if bid else brand_cards.badge({"name": c}) + "  " + cat_label(c)
-    return btn(label, f"sh:{cid(c)}:0", "primary", icon=bid or "none")
+    return btn(cat_label(c), f"sh:{cid(c)}:0", "primary", icon=bid or "category")
 
 
 @router.message(Command("sourcezip"))
@@ -1086,14 +1084,14 @@ async def shop_screen(cb: CallbackQuery, user: dict, cat: str = "all", page: int
     if total > 1:
         pr = []
         if page > 0:
-            pr.append(btn(f"‹ {page}", f"sh:{cat}:{page-1}", "primary", icon="none"))
+            pr.append(btn(str(page), f"sh:{cat}:{page-1}", "primary", icon="prev"))
         pr.append(btn(f"{page+1}/{total}", "noop", "primary", icon="none"))
         if page < total - 1:
-            pr.append(btn(f"{page+2} ›", f"sh:{cat}:{page+1}", "primary", icon="none"))
+            pr.append(btn(str(page+2), f"sh:{cat}:{page+1}", "primary", icon="next"))
         rows.append(pr)
     rows.append([
-        sb("shop", "grid", f"sv:grid:{cat}:{page}", "primary" if not linear else None, pre="✓ " if not linear else ""),
-        sb("shop", "linear", f"sv:linear:{cat}:{page}", "primary" if linear else None, pre="✓ " if linear else ""),
+        sb("shop", "grid", f"sv:grid:{cat}:{page}", "primary" if not linear else None),
+        sb("shop", "linear", f"sv:linear:{cat}:{page}", "primary" if linear else None),
     ])
     rows.append([sb("shop", "search", "ss")])
     if name:
@@ -4794,7 +4792,7 @@ ALERT_MAX_PER_CYCLE = 15     # safety: a supplier glitch can't blast dozens of m
 
 def stop_btn(sid: str):
     """Mute product alerts without leaving the chat."""
-    return sb(sid, "stop", "alerts_off")
+    return sb(sid, "stop", "alerts_off", "danger")
 
 
 def _alert_content(sid: str, p: dict, **extra):
@@ -6596,6 +6594,8 @@ async def first_start_setup(bot: Bot):
             log.info("auto-applied %s brand logos", n)
         except Exception:
             log.exception("auto brand apply failed")
+    if C.VOUCHLANE_EMOJIS and C.ADMIN_IDS and CE["on"]:
+        spawn(premium.install(bot, db, min(C.ADMIN_IDS), invites.PAGE_EMOJIS))
 
 
 async def check_store_schema():

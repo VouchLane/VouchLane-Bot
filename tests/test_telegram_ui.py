@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import demo
 import main
 import brand_cards
+import premium
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import EditMessageMedia
 from aiogram.types import InputMediaPhoto
@@ -58,7 +59,7 @@ class Navigation(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<tg-emoji",request.media.caption)
         self.assertIsNone(retried.reply_markup.inline_keyboard[0][0].icon_custom_emoji_id)
 
-    async def test_product_badges_and_covers(self):
+    async def test_product_covers(self):
         for name, slug in [("𝖲URFSHARK 𝖵𝖯𝖭","surfshark"),("Chat GPT Plus","openai"),
                            ("NORD VPN","nordvpn"),("Sample","")]:
             item = {"name":name}
@@ -68,13 +69,43 @@ class Navigation(unittest.IsolatedAsyncioTestCase):
             await main.show(self.cb, "Product", photo=cover)
             self.assertEqual(brand_cards.photo(item),"cached")
             brand_cards.forget("cached")
-            self.assertTrue(brand_cards.badge(item))
 
-    async def test_navigation_no_default_animated_buttons(self):
-        with patch.dict(main.S.OVR, {}, clear=True), patch.dict(main.EMO, {"shop":"123", "stop":"456"}):
-            for button in (main.sb("home","shop","shop"),main.stop_btn("alert_new")):
-                self.assertFalse(button.icon_custom_emoji_id)
-                self.assertTrue(button.text.isascii())
+
+    async def test_navigation_and_brand_icons(self):
+        slots = {key:str(i+100) for i,key in enumerate(premium.NAMES["navigation"])}
+        logos = {key:str(500+premium.NAMES["brands"].index(slug)) for key,slug in main.T.BRAND_KEYS.items()}
+        with (patch.dict(main.S.OVR, {}, clear=True), patch.dict(main.EMO, slots, clear=True),
+              patch.dict(main.BRANDS, logos, clear=True), patch.dict(main.CE, on=True)):
+            for screen,key in (("shop","grid"), ("shop","linear"), ("shop","search"), ("shop","menu"),
+                               ("home","shop"), ("alert_new","stop"), ("alert_price","shop")):
+                self.assertTrue(main.sb(screen,key,"shop").icon_custom_emoji_id)
+            for label,brand in [("GEMINI","gemini"), ("GROK","grok"), ("ILOVE PDF","ilovepdf"),
+                                ("JetBrains","jetbrains"), ("HotMail/Outlookmail","hotmail"),
+                                ("LINKDIN","linkedin"), ("PDF GO","pdf go"), ("Muse Ai","muse ai"),
+                                ("PRIME VEDIO","prime video"), ("𝖲URFSHARK 𝖵𝖯𝖭","surfshark")]:
+                button = main.brand_btn(label, [])
+                self.assertEqual(button.text, label)
+                self.assertEqual(button.icon_custom_emoji_id,logos[brand])
+            self.assertIsNone(main.brand_id({"name":"Digital Mystery"}))
+            self.assertEqual(main.brand_id({"name":"1 Link","raw":{"description":"Fresh Crunchy roll Account"}}),
+                             logos["crunchyroll"])
+
+    async def test_pack_creation_and_reuse(self):
+        bot = AsyncMock()
+        kind = "navigation"
+        entries = [NS(custom_emoji_id=str(1234+i)) for i in range(len(premium.NAMES[kind]))]
+        pack = NS(stickers=entries,sticker_type="custom_emoji")
+        bot.get_sticker_set.side_effect = [TelegramBadRequest(method=Mock(),message="STICKERSET_INVALID"),pack,pack]
+        for _ in range(2):
+            ids = await premium.provision(bot,123,kind,"store_bot")
+            self.assertEqual(ids["shop"],"1234")
+        bot.create_new_sticker_set.assert_awaited_once()
+        for sheet, slots in premium.NAMES.items():
+            self.assertLessEqual(len(slots),50)
+            for key in slots:
+                icon = premium.tile(sheet,key)
+                self.assertEqual(icon.size,(100,100))
+                self.assertGreater(len(icon.getcolors(10001)), 3)
 
     async def test_binance_admin_diagnosis_and_complete_setup(self):
         self.cb.from_user = NS(id=77)

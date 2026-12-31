@@ -7,6 +7,7 @@ request is retried with normal emoji automatically (PremiumEmojiMW) - the bot ne
 import hashlib
 import logging
 import re
+import unicodedata
 from pathlib import Path
 
 from aiogram.client.session.middlewares.base import BaseRequestMiddleware
@@ -21,11 +22,13 @@ SLOTS = ["shop", "wallet", "orders", "refer", "support", "back", "home", "succes
          "cancel", "search", "next", "prev", "grid", "list", "pay", "check", "admin", "category", "share", "copy", "bell", "tag",
          "upi", "binance", "crypto", "party", "fire", "bolt", "rocket", "diamond", "lock", "star",
          "siren", "stop", "group", "globe", "cryptobot"]  # v27: appended at the END so the bulk "send emojis in order" mapping of older slots does not shift
+SLOTS.extend(["website", "api", "language", "product"])
 SLOT_LABEL = {s: s.title() for s in SLOTS}
 SLOT_LABEL.update({"back": "Back arrow", "home": "Home icon", "next": "Next page", "prev": "Previous page", "grid": "Grid view",
                    "list": "Linear view", "pay": "Payment", "upi": "UPI button", "binance": "Binance Pay button", "crypto": "Crypto button", "cryptobot": "CryptoBot button", "check": "Refresh / check", "category": "Category / page", "siren": "Siren (stock alert)", "stop": "Stop / mute", "group": "Group / community", "globe": "Language / globe"})  # so they are not confused with the nav buttons
 # plain emoji shown when no animated one is mapped / Telegram rejects it
 GLYPH = {
+    "website": "🌐", "api": "💻", "language": "🌍", "product": "🎟️",
     "shop": "🛍", "wallet": "👛", "orders": "🧾", "refer": "🎁", "support": "💬", "back": "‹", "home": "🏠",
     "success": "✅", "warning": "⚠️", "money": "💰", "loading": "⏳", "gift": "🎁",
     "cancel": "✖️", "search": "🔍", "next": "›", "prev": "‹", "grid": "▦", "list": "☰", "pay": "💳", "check": "✔️",
@@ -304,6 +307,45 @@ TYPOS = {"linkdin": "linkedin", "linkedn": "linkedin", "likedin": "linkedin", "s
          "chatgtp": "chatgpt", "gemni": "gemini", "canvaa": "canva", "vedio": "video", "youtub ": "youtube "}
 
 
+# Explicit alias boundaries keep short brand names out of unrelated products.
+BRAND_KEYS = {
+    "chatgpt": "openai", "openai": "openai", "codex": "codex", "grok": "grok",
+    "apple music": "applemusic", "applemusic": "applemusic", "steam": "steam", "spotify": "spotify",
+    "edx": "edx", "eleven reader": "elevenlabs", "elevenlabs": "elevenlabs", "eleven labs": "elevenlabs",
+    "gana": "gaana", "gaana": "gaana", "hotmail": "microsoftoutlook", "outlook": "microsoftoutlook",
+    "ilovepdf": "ilovepdf", "ilove pdf": "ilovepdf", "i love pdf": "ilovepdf",
+    "jetbrains": "jetbrains", "pdf go": "pdf2go", "pdf2go": "pdf2go", "pdfgo": "pdf2go",
+    "pocket fm": "pocketfm", "pocketfm": "pocketfm", "scribd": "scribd", "veo": "google",
+    "linkedin": "linkedin", "adobe": "adobe", "coursera": "coursera", "duolingo": "duolingo",
+    "notion": "notion", "udemy": "udemy", "windows": "windows", "prime video": "primevideo",
+    "amazon prime": "primevideo", "primevideo": "primevideo", "express vpn": "expressvpn",
+    "expressvpn": "expressvpn", "hma": "hma", "nord vpn": "nordvpn", "nordvpn": "nordvpn",
+    "pop vpn": "popvpn", "popvpn": "popvpn", "surfshark": "surfshark", "claude": "claude",
+    "gemini": "gemini", "muse ai": "muse", "museai": "muse", "unity": "unity", "canva": "canva",
+    "capcut": "capcut", "cap cut": "capcut", "figma": "figma", "microsoft": "microsoft",
+    "office": "microsoft", "proton vpn": "protonvpn", "protonvpn": "protonvpn",
+    "crunchy roll": "crunchyroll", "crunchyroll": "crunchyroll", "youtube": "youtube",
+    "netflix": "netflix", "telegram": "telegram", "instagram": "instagram", "binance": "binance",
+}
+_BRAND_PATTERN = re.compile(r"(?<![a-z0-9])(" + "|".join(map(re.escape, sorted(BRAND_KEYS, key=len, reverse=True))) + r")(?![a-z])")
+
+
+def brand_keyword(p):
+    name = unicodedata.normalize("NFKC", str(p.get("name") or "")).lower()
+    name = re.sub(r"[\s_-]+", " ", name).strip()
+    for bad, good in TYPOS.items():
+        name = name.replace(bad, good)
+    if re.search(r"\bchat ?gpt\b", name):
+        return "chatgpt"
+    if name == "1 link":
+        raw = p.get("raw") or {}
+        description = str(p.get("desc") or raw.get("description") or raw.get("short_description") or raw.get("desc") or "")
+        if re.search(r"\bcrunchy ?roll\b", description, re.I):
+            return "crunchyroll"
+    match = _BRAND_PATTERN.search(name)
+    return match.group(1) if match else None
+
+
 def chatgpt_brand(p: dict) -> bool:
     name = re.sub(r"[\s_-]+", " ", str(p.get("name") or "")).strip()
     return bool(re.search(r"\bchat ?gpt\b", name, re.I))
@@ -325,11 +367,14 @@ def brand_id(p: dict) -> str | None:
         # "Chat GPT" must use the original ChatGPT mapping, never a loose "gpt" alias.
         logo = BRANDS.get("chatgpt")
         return logo if logo != wrong_logo else None
+    keyword = brand_keyword(p)
+    if keyword and BRANDS.get(keyword):
+        return BRANDS[keyword]
     hay = f"{p.get('name', '')} {p.get('key', '')}".lower()
     for bad, good in TYPOS.items():  # supplier / admin spelling mistakes: "LINKDIN" -> linkedin
         hay = hay.replace(bad, good)
     for kw in sorted(BRANDS, key=len, reverse=True):
-        if kw in hay:
+        if kw not in BRAND_KEYS and (kw in hay if len(kw) > 2 else re.search(r"\b" + re.escape(kw) + r"\b", hay)):
             return BRANDS[kw]
     return None
 

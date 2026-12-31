@@ -17,6 +17,7 @@ def _req(name: str) -> str:
 
 
 BOT_TOKEN = _req("BOT_TOKEN")
+VOUCHLANE_EMOJIS = os.getenv("VOUCHLANE_EMOJIS", "0") == "1"
 SUPABASE_URL = _req("SUPABASE_URL")
 SUPABASE_KEY = _req("SUPABASE_KEY")
 CUPPON_API_KEY = os.getenv("CUPPON_API_KEY", "").strip()  # optional for own-stock stores

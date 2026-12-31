@@ -32,10 +32,10 @@ REG: dict[str, dict] = {
         "title": "Home (main menu)", "group": "Main",
         "vars": {"name": "user's first name", "balance": "wallet balance", "spent": "total spent"},
         "text": (
-            "✦  <b>{bot_name}</b>\n"
+            "{e_diamond} <b>{bot_name}</b>\n"
             "Welcome, <b>{name}</b>.\n"
             "\n"
-            "<blockquote>Available balance\n"
+            "<blockquote>{e_wallet} Available balance\n"
             "<b>{balance}</b>\n"
             "\n"
             "Total spent   {spent}</blockquote>\n"
@@ -53,7 +53,7 @@ REG: dict[str, dict] = {
         "title": "Shop (category / product list)", "group": "Shop",
         "vars": {"title": "category name", "view": "Grid / Linear", "count": "products in this list"},
         "text": (
-            "<b>{title}</b>\n"
+            "{e_shop} <b>{title}</b>\n"
             "{count} products  ·  {view}\n"
             "\n"
             "Choose a product to check pricing and availability."
@@ -72,12 +72,12 @@ REG: dict[str, dict] = {
         "text": (
             "{brand} <b>{name}</b>\n"
             "\n"
-            "<blockquote>Price per item\n"
+            "<blockquote>{e_tag} Price per item\n"
             "{tiers}\n"
             "\n"
             "{stock} in stock  ·  1–{max} per order</blockquote>\n"
             "\n"
-            "Choose a quantity"
+            "{e_shop} Choose a quantity"
         ),
         "buttons": {"howto": ("How to Use", "Shown only for products that have a how-to guide"),
                     "custom": ("Custom Quantity", "Lets the buyer type any quantity"),
@@ -507,18 +507,18 @@ REG: dict[str, dict] = {
 # default icon slot for each button (admin can switch the icon off per button; '' = no icon by default)
 ICONS: dict[tuple, str] = {
     ("home", "shop"): "shop", ("home", "wallet"): "wallet", ("home", "refer"): "refer", ("home", "orders"): "orders",
-    ("home", "support"): "support", ("home", "admin"): "admin", ("home", "api"): "list",
-    ("shop", "grid"): "", ("shop", "linear"): "", ("shop", "search"): "search", ("shop", "menu"): "home",
-    ("product", "custom"): "orders", ("product", "alerts_on"): "bell", ("product", "alerts_off"): "stop", ("home", "language"): "globe", ("confirm", "pay"): "check", ("confirm_short", "add"): "money",
+    ("home", "support"): "support", ("home", "admin"): "admin", ("home", "api"): "api", ("home", "website"): "website",
+    ("shop", "grid"): "grid", ("shop", "linear"): "list", ("shop", "search"): "search", ("shop", "menu"): "home",
+    ("product", "custom"): "orders", ("product", "alerts_on"): "bell", ("product", "alerts_off"): "stop", ("home", "language"): "language", ("confirm", "pay"): "check", ("confirm_short", "add"): "money",
     ("stock_changed", "shop"): "shop",
-    ("alert_restock", "buy"): "shop", ("alert_restock", "shop"): "", ("alert_price", "buy"): "shop", ("alert_price", "shop"): "",
-    ("alert_new", "buy"): "shop", ("alert_new", "shop"): "",
+    ("alert_restock", "buy"): "shop", ("alert_restock", "shop"): "shop", ("alert_price", "buy"): "shop", ("alert_price", "shop"): "shop",
+    ("alert_new", "buy"): "shop", ("alert_new", "shop"): "shop",
     ("alert_restock", "stop"): "stop", ("alert_price", "stop"): "stop", ("alert_new", "stop"): "stop",
     ("alert_stock", "buy"): "shop", ("alert_stock", "stop"): "stop",
     ("alerts_stopped", "on"): "bell", ("alerts_resumed", "off"): "stop",
     ("join_welcome", "join"): "diamond", ("join_welcome", "check"): "check", ("join_reminder", "join"): "diamond", ("join_reminder", "check"): "check",
     ("join_thanks", "home"): "home", ("force_join", "join"): "diamond", ("force_join", "check"): "check",
-    ("wallet", "add"): "money", ("wallet", "redeem"): "gift", ("wallet", "orders"): "orders", ("wallet", "shop"): "shop", ("wallet", "back"): "back", ("shop", "all"): "", ("binance_pay", "copy"): "copy", ("binance_pay", "submit"): "check", ("binance_pay", "back"): "back",
+    ("wallet", "add"): "money", ("wallet", "redeem"): "gift", ("wallet", "orders"): "orders", ("wallet", "shop"): "shop", ("wallet", "back"): "back", ("shop", "all"): "back", ("binance_pay", "copy"): "copy", ("binance_pay", "submit"): "check", ("binance_pay", "back"): "back",
     ("deposit_menu", "upi"): "upi", ("deposit_menu", "binance"): "binance", ("deposit_menu", "cryptobot"): "cryptobot",
     ("deposit_menu", "crypto"): "crypto", ("deposit_menu", "chain"): "crypto", ("deposit_manual", "support"): "support",
     ("upi_qr", "check"): "check", ("upi_qr", "cancel"): "cancel", ("upi_qr", "home"): "home",
@@ -551,10 +551,6 @@ def set_emoji_hook(fn):
 
 # ─────────────────────────── button controls (hide / icon) ───────────────────────────
 def default_icon(sid: str, key: str) -> str:
-    # Keep navigation still. Explicit admin choices and brand IDs take priority.
-    if (sid in {"nav", "home", "shop", "wallet", "product"} or
-            key in {"shop", "stop", "menu", "home", "back", "alerts_on", "alerts_off"}):
-        return ""
     return ICONS.get((sid, key), "")
 
 

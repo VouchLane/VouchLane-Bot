@@ -43,6 +43,7 @@ from cryptopay import payment_link
 import stock
 import supplier_pricing as pricing
 import payment_qr
+import premium
 import theme as T
 from cupponhub import delivery, APIError
 from db import DBError
@@ -504,6 +505,11 @@ async def _logo_source(p: dict):
                 return await _tg_file(src)
     except Exception:
         log.warning("logo source failed for %s", p.get("key"), exc_info=True)
+    key = T.BRAND_KEYS.get(T.brand_keyword(p))
+    if key:
+        buf = BytesIO()
+        premium.tile("brands", key).save(buf, "PNG")
+        return buf.getvalue(), "image/png"
     # Last-resort real logo: Simple Icons CDN, keyed by a brand word in the
     # product NAME only (theme.simpleicons_slug). No supplier image, admin
     # photo or emoji mapping exists for most products, which is why /w/logo
